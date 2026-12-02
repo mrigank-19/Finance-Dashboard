@@ -102,6 +102,20 @@ async def import_mf_holdings_endpoint(file: UploadFile = File(...), account_id: 
 @app.get("/import/history")
 def get_import_history():
     with engine.connect() as conn:
-        result = conn.execute(text("SELECT * FROM import_log ORDER BY imported_at DESC"))
+        result = conn.execute(text("""SELECT * FROM import_log ORDER BY imported_at DESC"""))
+        rows = [dict(row._mapping) for row in result]
+    return rows
+
+@app.get("/transactions")
+def get_transactions():
+    with engine.connect() as conn:
+        result = conn.execute(
+            text("""
+                SELECT t.*, a.account_name, c.category_name
+                FROM transactions t
+                LEFT JOIN accounts a ON t.account_id = a.account_id
+                LEFT JOIN categories c ON t.category_id = c.category_id
+                ORDER BY t.transaction_date DESC, t.transaction_id DESC
+            """))
         rows = [dict(row._mapping) for row in result]
     return rows
