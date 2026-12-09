@@ -71,6 +71,13 @@ create table consent_log (
     approved_at TIMESTAMP NULL
 );
 
+create table net_worth_history (
+    snapshot_date DATE primary key,
+    cash decimal(14,2),
+    investments decimal(14,2),
+    net_worth decimal(14,2)
+);
+
 create table import_log (
 	import_id int auto_increment primary key,
     account_id int,

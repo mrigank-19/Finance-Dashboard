@@ -1,4 +1,4 @@
-from fastapi import FastAPI, UploadFile, File, Form
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from import_transactions import import_transactions
@@ -8,6 +8,9 @@ import os
 from db import engine
 from sqlalchemy import text
 from decimal import Decimal
+from datetime import datetime
+from recurring import get_recurring, apply_recurring, get_freshness
+from dashboard import get_dashboard, snapshot_net_worth
 
 app = FastAPI()
 
@@ -75,6 +78,8 @@ async def import_transactions_endpoint(file: UploadFile = File(...), account_id:
             }
         )
         conn.commit()
+        apply_recurring(conn)
+        snapshot_net_worth(conn)
 
     return {"rows_added": added, "duplicate_rows": duplicates}
 
@@ -101,6 +106,7 @@ async def import_stock_holdings_endpoint(file: UploadFile = File(...), account_i
             }
         )
         conn.commit()
+        snapshot_net_worth(conn)
 
     return {"rows_added": added, "duplicate_rows": duplicates}
 
@@ -127,6 +133,7 @@ async def import_mf_holdings_endpoint(file: UploadFile = File(...), account_id: 
             }
         )
         conn.commit()
+        snapshot_net_worth(conn)
 
     return {"rows_added": added, "duplicate_rows": duplicates}
 
@@ -141,7 +148,7 @@ def get_import_history():
 @app.get("/accounts")
 def get_accounts():
     with engine.connect() as conn:
-        result = conn.execute(text("SELECT account_id, account_name FROM accounts"))
+        result = conn.execute(text("SELECT account_id, account_name, account_type FROM accounts"))
         rows = [dict(row._mapping) for row in result]
     return rows
 
@@ -344,6 +351,7 @@ def get_transactions(
     category_id: int | None = None,
     min_amount: float | None = None,
     max_amount: float | None = None,
+    q: str | None = None,
 ):
     # split originals are hidden; their child parts are shown instead
     conditions = ["t.is_split = FALSE"]
@@ -373,6 +381,10 @@ def get_transactions(
         conditions.append("t.amount <= :max_amount")
         params["max_amount"] = max_amount
 
+    if q:
+        conditions.append("(t.description LIKE :q OR t.merchant LIKE :q)")
+        params["q"] = f"%{q}%"
+
     query = """
         SELECT t.*, a.account_name, c.category_name
         FROM transactions t
@@ -389,3 +401,38 @@ def get_transactions(
         result = conn.execute(text(query), params)
         rows = [dict(row._mapping) for row in result]
     return rows
+
+
+@app.get("/dashboard")
+def dashboard(month: str | None = None):
+    month_start = None
+    if month is not None:
+        try:
+            month_start = datetime.strptime(month, "%Y-%m").date()
+        except ValueError:
+            raise HTTPException(status_code=400, detail="month must look like 2026-10")
+
+    with engine.connect() as conn:
+        return get_dashboard(conn, month_start)
+
+
+@app.get("/recurring")
+def recurring():
+    with engine.connect() as conn:
+        series = get_recurring(conn)
+        freshness = get_freshness(conn)
+
+    active_debits = [s for s in series if s["status"] == "active" and s["txn_type"] == "debit"]
+    return {
+        "series": [{k: v for k, v in s.items() if k != "transaction_ids"} for s in series],
+        "active_count": sum(1 for s in series if s["status"] == "active"),
+        "monthly_commitments": round(sum(s["monthly_cost"] for s in active_debits), 2),
+        **freshness,
+    }
+
+
+@app.post("/recurring/detect")
+def detect_recurring_now():
+    with engine.connect() as conn:
+        series_count, flagged = apply_recurring(conn)
+    return {"status": "success", "series": series_count, "flagged": flagged}

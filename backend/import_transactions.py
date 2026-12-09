@@ -4,6 +4,32 @@ from db import engine
 from categorize import match_category
 
 
+def update_account_balance(conn, df, account_id):
+    """Store the balance from the newest row of the statement as the account's
+    current balance. Skipped when the statement is older than data we already have,
+    so re-importing an old file can't overwrite a newer balance."""
+    if "Balance" not in df.columns:
+        return
+
+    stamps = pd.to_datetime(df["Transaction Date"], format="%d-%m-%Y %H:%M")
+    newest = stamps[::-1].idxmax()  # reversed so a tie picks the last row of the file
+    balance = pd.to_numeric(str(df.loc[newest, "Balance"]).replace(",", ""), errors="coerce")
+    if pd.isna(balance):
+        return
+
+    latest_in_db = conn.execute(
+        text("SELECT MAX(transaction_date) FROM transactions WHERE account_id = :account_id"),
+        {"account_id": account_id},
+    ).scalar()
+    if latest_in_db is not None and stamps[newest].date() < pd.to_datetime(latest_in_db).date():
+        return
+
+    conn.execute(
+        text("UPDATE accounts SET current_balance = :balance WHERE account_id = :account_id"),
+        {"balance": float(balance), "account_id": account_id},
+    )
+
+
 def import_transactions(file_path, account_id):
     df = pd.read_csv(file_path)
     df["date_only"] = pd.to_datetime(
@@ -71,6 +97,8 @@ def import_transactions(file_path, account_id):
                 )
             else :
                 duplicate_rows += 1
+
+        update_account_balance(conn, df, account_id)
         conn.commit()  # Commit the transaction after all inserts are done
 
     return committed_rows, duplicate_rows

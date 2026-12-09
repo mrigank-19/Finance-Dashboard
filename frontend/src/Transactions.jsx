@@ -1,176 +1,167 @@
 import { useState, useEffect } from "react";
+import { API_BASE, inrExact, shortDate, displayName } from "./api";
 
-const API_BASE = "http://127.0.0.1:8000";
+const PAGE_SIZE = 50;
+
+const emptyFilters = {
+  q: "",
+  start_date: "",
+  end_date: "",
+  account_id: "",
+  category_id: "",
+  min_amount: "",
+  max_amount: "",
+};
+
+const todayIso = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
+
+function Modal({ onClose, children }) {
+  return (
+    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="modal">{children}</div>
+    </div>
+  );
+}
 
 function Transactions() {
   const [transactions, setTransactions] = useState([]);
   const [accounts, setAccounts] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [loaded, setLoaded] = useState(false);
 
-  const [filters, setFilters] = useState({
-    start_date: "",
-    end_date: "",
-    account_id: "",
-    category_id: "",
-    min_amount: "",
-    max_amount: "",
-  });
+  const [filters, setFilters] = useState(emptyFilters);
+  const [showFilters, setShowFilters] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [visible, setVisible] = useState(PAGE_SIZE);
 
-  const emptyNewTransaction = {
-    transaction_date: "",
-    account_id: "",
-    category_id: "",
-    amount: "",
-    description: "",
-    txn_type: "debit",
-    is_recurring: false,
-  };
+  // add / edit dialog
+  const [form, setForm] = useState(null); // null = closed
+  const [editingId, setEditingId] = useState(null); // null = adding
+  const [formError, setFormError] = useState("");
 
-  const [newTransaction, setNewTransaction] = useState(emptyNewTransaction);
-  const [addStatus, setAddStatus] = useState("");
-
-  const [editingTransaction, setEditingTransaction] = useState(null);
+  // split dialog
   const [splitting, setSplitting] = useState(null);
 
-  const fetchTransactions = (activeFilters) => {
-    const params = new URLSearchParams();
-
-    Object.entries(activeFilters).forEach(([key, value]) => {
-      if (value !== "") {
-        params.append(key, value);
-      }
-    });
-
-    fetch(`${API_BASE}/transactions?${params.toString()}`)
-      .then((res) => res.json())
-      .then((data) => setTransactions(data));
-  };
-
-  const fetchAccounts = () => {
-    fetch(`${API_BASE}/accounts`)
-      .then((res) => res.json())
-      .then((data) => setAccounts(data));
-  };
-
-  const fetchCategories = () => {
-    fetch(`${API_BASE}/categories`)
-      .then((res) => res.json())
-      .then((data) => setCategories(data));
-  };
+  const reload = () => setReloadKey((k) => k + 1);
 
   useEffect(() => {
-    fetchTransactions(filters);
-    fetchAccounts();
-    fetchCategories();
+    fetch(`${API_BASE}/accounts`).then((res) => res.json()).then(setAccounts);
+    fetch(`${API_BASE}/categories`).then((res) => res.json()).then(setCategories);
   }, []);
+
+  // refetch (debounced) whenever a filter changes or a save asks for a reload
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams();
+      Object.entries(filters).forEach(([key, value]) => {
+        if (value !== "") params.append(key, value);
+      });
+      fetch(`${API_BASE}/transactions?${params.toString()}`)
+        .then((res) => res.json())
+        .then((data) => {
+          if (!cancelled) {
+            setTransactions(data);
+            setVisible(PAGE_SIZE);
+            setLoaded(true);
+          }
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [filters, reloadKey]);
 
   const handleFilterChange = (e) => {
     const { name, value } = e.target;
     setFilters({ ...filters, [name]: value });
   };
 
-  const handleApplyFilters = () => {
-    fetchTransactions(filters);
-  };
+  const activeFilterCount = Object.entries(filters).filter(([key, v]) => key !== "q" && v !== "").length;
+  const anyFilter = activeFilterCount > 0 || filters.q !== "";
 
-  const handleClearFilters = () => {
-    const cleared = {
-      start_date: "",
-      end_date: "",
-      account_id: "",
+  // ---------- add / edit ----------
+  const openAdd = () => {
+    setEditingId(null);
+    setFormError("");
+    setForm({
+      transaction_date: todayIso(),
+      account_id: accounts[0] ? String(accounts[0].account_id) : "",
       category_id: "",
-      min_amount: "",
-      max_amount: "",
-    };
-    setFilters(cleared);
-    fetchTransactions(cleared);
-  };
-
-  const handleNewTransactionChange = (e) => {
-    const { name, value, type, checked } = e.target;
-    setNewTransaction({
-      ...newTransaction,
-      [name]: type === "checkbox" ? checked : value,
+      amount: "",
+      description: "",
+      merchant: "",
+      txn_type: "debit",
+      is_recurring: false,
     });
   };
 
-  const handleAddTransaction = () => {
-    fetch(`${API_BASE}/transactions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...newTransaction,
-        account_id: Number(newTransaction.account_id),
-        category_id: Number(newTransaction.category_id),
-        amount: Number(newTransaction.amount),
-      }),
-    })
-      .then((res) => res.json())
-      .then((data) => {
-        setAddStatus(data.message);
-        if (data.status === "success") {
-          setNewTransaction(emptyNewTransaction);
-          fetchTransactions(filters);
-        }
-      });
-  };
-
-  const handleEditClick = (row) => {
-    setEditingTransaction({
-      transaction_id: row.transaction_id,
-      account_id: row.account_id,
-      transaction_date: row.transaction_date,
-      category_id: row.category_id ?? "",
-      amount: row.amount,
-      description: row.description,
+  const openEdit = (row) => {
+    setEditingId(row.transaction_id);
+    setFormError("");
+    setForm({
+      transaction_date: String(row.transaction_date).slice(0, 10),
+      account_id: String(row.account_id),
+      category_id: row.category_id ? String(row.category_id) : "",
+      amount: String(row.amount),
+      description: row.description ?? "",
       merchant: row.merchant ?? "",
       txn_type: row.txn_type,
       is_recurring: !!row.is_recurring,
     });
   };
 
-  const handleEditChange = (e) => {
+  const handleFormChange = (e) => {
     const { name, value, type, checked } = e.target;
-    setEditingTransaction({
-      ...editingTransaction,
-      [name]: type === "checkbox" ? checked : value,
-    });
+    setForm({ ...form, [name]: type === "checkbox" ? checked : value });
   };
 
-  const handleCancelEdit = () => {
-    setEditingTransaction(null);
-  };
+  const formValid =
+    form &&
+    form.transaction_date &&
+    form.account_id &&
+    form.category_id &&
+    Number(form.amount) > 0 &&
+    form.description.trim() !== "";
 
-  const handleSaveEdit = () => {
-    const { transaction_id, ...body } = editingTransaction;
-    fetch(`${API_BASE}/transactions/${transaction_id}`, {
-      method: "PUT",
+  const handleSaveForm = () => {
+    const isEdit = editingId !== null;
+    const body = {
+      account_id: Number(form.account_id),
+      transaction_date: form.transaction_date,
+      category_id: Number(form.category_id),
+      amount: Number(form.amount),
+      description: form.description.trim(),
+      txn_type: form.txn_type,
+      is_recurring: form.is_recurring,
+    };
+    if (isEdit) body.merchant = form.merchant.trim() === "" ? null : form.merchant.trim();
+
+    fetch(isEdit ? `${API_BASE}/transactions/${editingId}` : `${API_BASE}/transactions`, {
+      method: isEdit ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...body,
-        account_id: Number(body.account_id),
-        category_id: Number(body.category_id),
-        amount: Number(body.amount),
-        merchant: body.merchant === "" ? null : body.merchant,
-      }),
+      body: JSON.stringify(body),
     })
       .then((res) => res.json())
       .then((data) => {
         if (data.status === "success") {
-          setEditingTransaction(null);
-          fetchTransactions(filters);
+          setForm(null);
+          reload();
         } else {
-          alert(data.message);
+          setFormError(data.message || "Could not save.");
         }
-      });
+      })
+      .catch(() => setFormError("Could not reach the backend."));
   };
 
-  const handleSplitClick = (row) => {
-    setEditingTransaction(null);
+  // ---------- split ----------
+  const openSplit = (row) => {
     setSplitting({
       transaction_id: row.transaction_id,
-      description: row.description,
+      description: displayName(row),
       amount: Number(row.amount),
+      error: "",
       parts: [
         { category_id: "", amount: "" },
         { category_id: "", amount: "" },
@@ -178,33 +169,13 @@ function Transactions() {
     });
   };
 
-  const handleSplitPartChange = (index, field, value) => {
-    const parts = splitting.parts.map((p, i) =>
-      i === index ? { ...p, [field]: value } : p
-    );
+  const changeSplitPart = (index, field, value) => {
+    const parts = splitting.parts.map((p, i) => (i === index ? { ...p, [field]: value } : p));
     setSplitting({ ...splitting, parts });
   };
 
-  const handleAddSplitPart = () => {
-    setSplitting({
-      ...splitting,
-      parts: [...splitting.parts, { category_id: "", amount: "" }],
-    });
-  };
-
-  const handleRemoveSplitPart = (index) => {
-    setSplitting({
-      ...splitting,
-      parts: splitting.parts.filter((_, i) => i !== index),
-    });
-  };
-
-  const splitTotal = splitting
-    ? splitting.parts.reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
-    : 0;
-  const splitRemaining = splitting
-    ? Math.round((splitting.amount - splitTotal) * 100) / 100
-    : 0;
+  const splitTotal = splitting ? splitting.parts.reduce((sum, p) => sum + (Number(p.amount) || 0), 0) : 0;
+  const splitRemaining = splitting ? Math.round((splitting.amount - splitTotal) * 100) / 100 : 0;
   const splitReady =
     splitting &&
     splitting.parts.length >= 2 &&
@@ -216,345 +187,290 @@ function Transactions() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        parts: splitting.parts.map((p) => ({
-          category_id: Number(p.category_id),
-          amount: Number(p.amount),
-        })),
+        parts: splitting.parts.map((p) => ({ category_id: Number(p.category_id), amount: Number(p.amount) })),
       }),
     })
       .then((res) => res.json())
       .then((data) => {
         if (data.status === "success") {
           setSplitting(null);
-          fetchTransactions(filters);
+          reload();
         } else {
-          alert(data.message);
+          setSplitting({ ...splitting, error: data.message });
         }
       });
   };
 
   const handleUnsplit = (parentId) => {
-    if (!window.confirm("Undo this split and restore the original transaction?")) {
-      return;
-    }
+    if (!window.confirm("Undo this split and restore the original transaction?")) return;
     fetch(`${API_BASE}/transactions/${parentId}/unsplit`, { method: "POST" })
       .then((res) => res.json())
       .then((data) => {
-        if (data.status === "success") {
-          fetchTransactions(filters);
-        } else {
-          alert(data.message);
-        }
+        if (data.status === "success") reload();
+        else alert(data.message);
       });
   };
 
+  const shown = transactions.slice(0, visible);
+
   return (
-    <div>
-      <h1>Transactions</h1>
-
-      <div style={{ marginBottom: "16px" }}>
-        <label>
-          From:{" "}
-          <input
-            type="date"
-            name="start_date"
-            value={filters.start_date}
-            onChange={handleFilterChange}
-          />
-        </label>{" "}
-        <label>
-          To:{" "}
-          <input
-            type="date"
-            name="end_date"
-            value={filters.end_date}
-            onChange={handleFilterChange}
-          />
-        </label>{" "}
-        <label>
-          Account:{" "}
-          <select
-            name="account_id"
-            value={filters.account_id}
-            onChange={handleFilterChange}
-          >
-            <option value="">All</option>
-            {accounts.map((acc) => (
-              <option key={acc.account_id} value={acc.account_id}>
-                {acc.account_name}
-              </option>
-            ))}
-          </select>
-        </label>{" "}
-        <label>
-          Category:{" "}
-          <select
-            name="category_id"
-            value={filters.category_id}
-            onChange={handleFilterChange}
-          >
-            <option value="">All</option>
-            {categories.map((cat) => (
-              <option key={cat.category_id} value={cat.category_id}>
-                {cat.category_name}
-              </option>
-            ))}
-          </select>
-        </label>{" "}
-        <label>
-          Min Amount:{" "}
-          <input
-            type="number"
-            name="min_amount"
-            value={filters.min_amount}
-            onChange={handleFilterChange}
-          />
-        </label>{" "}
-        <label>
-          Max Amount:{" "}
-          <input
-            type="number"
-            name="max_amount"
-            value={filters.max_amount}
-            onChange={handleFilterChange}
-          />
-        </label>{" "}
-        <button onClick={handleApplyFilters}>Apply Filters</button>{" "}
-        <button onClick={handleClearFilters}>Clear Filters</button>
+    <div className="stack">
+      <div className="page-head">
+        <h1>Transactions</h1>
+        <button className="btn btn-primary" onClick={openAdd}>+ Add</button>
       </div>
 
-      <div style={{ marginBottom: "16px", border: "1px solid #ccc", padding: "10px" }}>
-        <h3>Add Transaction</h3>
-        <label>
-          Date:{" "}
-          <input
-            type="date"
-            name="transaction_date"
-            value={newTransaction.transaction_date}
-            onChange={handleNewTransactionChange}
-          />
-        </label>{" "}
-        <label>
-          Account:{" "}
-          <select
-            name="account_id"
-            value={newTransaction.account_id}
-            onChange={handleNewTransactionChange}
-          >
-            <option value="">Select</option>
-            {accounts.map((acc) => (
-              <option key={acc.account_id} value={acc.account_id}>
-                {acc.account_name}
-              </option>
-            ))}
-          </select>
-        </label>{" "}
-        <label>
-          Category:{" "}
-          <select
-            name="category_id"
-            value={newTransaction.category_id}
-            onChange={handleNewTransactionChange}
-          >
-            <option value="">Select</option>
-            {categories.map((cat) => (
-              <option key={cat.category_id} value={cat.category_id}>
-                {cat.category_name}
-              </option>
-            ))}
-          </select>
-        </label>{" "}
-        <label>
-          Amount:{" "}
-          <input
-            type="number"
-            name="amount"
-            value={newTransaction.amount}
-            onChange={handleNewTransactionChange}
-          />
-        </label>{" "}
-        <label>
-          Type:{" "}
-          <select
-            name="txn_type"
-            value={newTransaction.txn_type}
-            onChange={handleNewTransactionChange}
-          >
-            <option value="debit">Debit</option>
-            <option value="credit">Credit</option>
-          </select>
-        </label>{" "}
-        <label>
-          Description:{" "}
-          <input
-            type="text"
-            name="description"
-            value={newTransaction.description}
-            onChange={handleNewTransactionChange}
-          />
-        </label>{" "}
-        <label>
-          Recurring:{" "}
-          <input
-            type="checkbox"
-            name="is_recurring"
-            checked={newTransaction.is_recurring}
-            onChange={handleNewTransactionChange}
-          />
-        </label>{" "}
-        <button onClick={handleAddTransaction}>Add Transaction</button>
-        {addStatus && <p>{addStatus}</p>}
+      <div className="toolbar" style={{ marginBottom: 0 }}>
+        <input
+          className="input search"
+          type="search"
+          name="q"
+          placeholder="Search merchant or description"
+          value={filters.q}
+          onChange={handleFilterChange}
+        />
+        <button className="btn" onClick={() => setShowFilters(!showFilters)}>
+          Filters{activeFilterCount > 0 ? ` · ${activeFilterCount}` : ""}
+        </button>
+        {anyFilter && (
+          <button className="btn btn-ghost" onClick={() => setFilters(emptyFilters)}>Clear</button>
+        )}
       </div>
 
-      {splitting && (
-        <div style={{ marginBottom: "16px", border: "1px solid #ccc", padding: "10px" }}>
-          <h3>
-            Split #{splitting.transaction_id}: {splitting.description} (total {splitting.amount})
-          </h3>
-          {splitting.parts.map((part, index) => (
-            <div key={index} style={{ marginBottom: "6px" }}>
-              <select
-                value={part.category_id}
-                onChange={(e) => handleSplitPartChange(index, "category_id", e.target.value)}
-              >
-                <option value="">Select category</option>
-                {categories.map((cat) => (
-                  <option key={cat.category_id} value={cat.category_id}>
-                    {cat.category_name}
-                  </option>
+      {showFilters && (
+        <div className="card filters">
+          <div className="field-row">
+            <label className="field">
+              <span>From</span>
+              <input className="input" type="date" name="start_date" value={filters.start_date} onChange={handleFilterChange} />
+            </label>
+            <label className="field">
+              <span>To</span>
+              <input className="input" type="date" name="end_date" value={filters.end_date} onChange={handleFilterChange} />
+            </label>
+            <label className="field">
+              <span>Account</span>
+              <select className="input" name="account_id" value={filters.account_id} onChange={handleFilterChange}>
+                <option value="">All accounts</option>
+                {accounts.map((a) => (
+                  <option key={a.account_id} value={a.account_id}>{a.account_name}</option>
                 ))}
-              </select>{" "}
-              <input
-                type="number"
-                placeholder="Amount"
-                value={part.amount}
-                onChange={(e) => handleSplitPartChange(index, "amount", e.target.value)}
-              />{" "}
-              {splitting.parts.length > 2 && (
-                <button onClick={() => handleRemoveSplitPart(index)}>Remove</button>
-              )}
-            </div>
-          ))}
-          <p>Remaining: {splitRemaining}</p>
-          <button onClick={handleAddSplitPart}>Add part</button>{" "}
-          <button onClick={handleSaveSplit} disabled={!splitReady}>
-            Save split
-          </button>{" "}
-          <button onClick={() => setSplitting(null)}>Cancel</button>
+              </select>
+            </label>
+            <label className="field">
+              <span>Category</span>
+              <select className="input" name="category_id" value={filters.category_id} onChange={handleFilterChange}>
+                <option value="">All categories</option>
+                {categories.map((c) => (
+                  <option key={c.category_id} value={c.category_id}>{c.category_name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>Min amount</span>
+              <input className="input" type="number" name="min_amount" value={filters.min_amount} onChange={handleFilterChange} />
+            </label>
+            <label className="field">
+              <span>Max amount</span>
+              <input className="input" type="number" name="max_amount" value={filters.max_amount} onChange={handleFilterChange} />
+            </label>
+          </div>
         </div>
       )}
 
-      <table border="1" cellPadding="6">
-        <thead>
-          <tr>
-            <th>Transaction Id</th>
-            <th>Account Name</th>
-            <th>Transaction Date</th>
-            <th>Category Name</th>
-            <th>Merchant</th>
-            <th>Amount</th>
-            <th>Cr / Dr</th>
-            <th>Actions</th>
-          </tr>
-        </thead>
-        <tbody>
-          {transactions.map((row) =>
-            editingTransaction && editingTransaction.transaction_id === row.transaction_id ? (
-              <tr key={row.transaction_id}>
-                <td>{row.transaction_id}</td>
-                <td>
-                  <select
-                    name="account_id"
-                    value={editingTransaction.account_id}
-                    onChange={handleEditChange}
-                  >
-                    {accounts.map((acc) => (
-                      <option key={acc.account_id} value={acc.account_id}>
-                        {acc.account_name}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td>
-                  <input
-                    type="date"
-                    name="transaction_date"
-                    value={editingTransaction.transaction_date}
-                    onChange={handleEditChange}
-                  />
-                </td>
-                <td>
-                  <select
-                    name="category_id"
-                    value={editingTransaction.category_id}
-                    onChange={handleEditChange}
-                  >
-                    <option value="">Select</option>
-                    {categories.map((cat) => (
-                      <option key={cat.category_id} value={cat.category_id}>
-                        {cat.category_name}
-                      </option>
-                    ))}
-                  </select>
-                </td>
-                <td>
-                  <input
-                    type="text"
-                    name="merchant"
-                    value={editingTransaction.merchant}
-                    onChange={handleEditChange}
-                  />
-                </td>
-                <td>
-                  <input
-                    type="number"
-                    name="amount"
-                    value={editingTransaction.amount}
-                    onChange={handleEditChange}
-                  />
-                </td>
-                <td>
-                  <select
-                    name="txn_type"
-                    value={editingTransaction.txn_type}
-                    onChange={handleEditChange}
-                  >
-                    <option value="debit">Debit</option>
-                    <option value="credit">Credit</option>
-                  </select>
-                </td>
-                <td>
-                  <button onClick={handleSaveEdit}>Save</button>{" "}
-                  <button onClick={handleCancelEdit}>Cancel</button>
-                </td>
-              </tr>
-            ) : (
-              <tr key={row.transaction_id}>
-                <td>
-                  {row.transaction_id}
-                  {row.parent_transaction_id && ` (split of #${row.parent_transaction_id})`}
-                </td>
-                <td>{row.account_name}</td>
-                <td>{row.transaction_date}</td>
-                <td>{row.category_name}</td>
-                <td>{row.merchant}</td>
-                <td>{row.amount}</td>
-                <td>{row.txn_type}</td>
-                <td>
-                  <button onClick={() => handleEditClick(row)}>Edit</button>{" "}
-                  {row.parent_transaction_id ? (
-                    <button onClick={() => handleUnsplit(row.parent_transaction_id)}>
-                      Unsplit
-                    </button>
-                  ) : (
-                    <button onClick={() => handleSplitClick(row)}>Split</button>
-                  )}
-                </td>
-              </tr>
-            )
+      <div className="card" style={{ padding: "16px 8px" }}>
+        {!loaded ? (
+          <p className="muted" style={{ padding: "0 12px" }}>Loading…</p>
+        ) : transactions.length === 0 ? (
+          <div className="empty">
+            <h3>{anyFilter ? "No matches" : "No transactions yet"}</h3>
+            <p>{anyFilter ? "Try loosening your search or filters." : "Import a statement or add one by hand."}</p>
+          </div>
+        ) : (
+          <div className="table-wrap">
+            <table className="txns">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Details</th>
+                  <th>Category</th>
+                  <th className="hide-sm">Account</th>
+                  <th className="r">Amount</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((row) => (
+                  <tr key={row.transaction_id}>
+                    <td className="muted num" style={{ whiteSpace: "nowrap" }}>{shortDate(row.transaction_date)}</td>
+                    <td className="desc">
+                      <b>
+                        {displayName(row)}
+                        {row.is_recurring ? <span className="badge" title="Recurring">↻</span> : null}
+                        {row.parent_transaction_id ? <span className="badge" title={`Part of #${row.parent_transaction_id}`}>split</span> : null}
+                      </b>
+                      {displayName(row) !== row.description && <small>{row.description}</small>}
+                    </td>
+                    <td><span className="chip">{row.category_name || "Uncategorised"}</span></td>
+                    <td className="hide-sm muted">{row.account_name}</td>
+                    <td className={`r num ${row.txn_type === "credit" ? "pos" : ""}`} style={{ whiteSpace: "nowrap", fontWeight: 600 }}>
+                      {row.txn_type === "credit" ? "+" : "−"}{inrExact(row.amount)}
+                    </td>
+                    <td className="actions">
+                      <button className="btn btn-ghost" onClick={() => openEdit(row)}>Edit</button>
+                      {row.parent_transaction_id ? (
+                        <button className="btn btn-ghost" onClick={() => handleUnsplit(row.parent_transaction_id)}>Unsplit</button>
+                      ) : (
+                        <button className="btn btn-ghost" onClick={() => openSplit(row)}>Split</button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {loaded && transactions.length > 0 && (
+        <div className="btn-row" style={{ justifyContent: "center" }}>
+          <span className="muted small">Showing {shown.length} of {transactions.length}</span>
+          {visible < transactions.length && (
+            <button className="btn" onClick={() => setVisible(visible + PAGE_SIZE)}>Show more</button>
           )}
-        </tbody>
-      </table>
+        </div>
+      )}
+
+      {form && (
+        <Modal onClose={() => setForm(null)}>
+          <h2>{editingId === null ? "Add transaction" : "Edit transaction"}</h2>
+          <p className="small muted" style={{ marginBottom: 16 }}>
+            {editingId === null
+              ? "Entered by hand, so it won't be matched to a merchant."
+              : "Setting a merchant teaches the app to recognise it next time."}
+          </p>
+
+          <div className="stack" style={{ gap: 12 }}>
+            <div className="field-row">
+              <label className="field">
+                <span>Date</span>
+                <input className="input" type="date" name="transaction_date" value={form.transaction_date} onChange={handleFormChange} />
+              </label>
+              <label className="field">
+                <span>Amount (₹)</span>
+                <input className="input" type="number" name="amount" min="0" step="0.01" value={form.amount} onChange={handleFormChange} />
+              </label>
+            </div>
+            <div className="field-row">
+              <label className="field">
+                <span>Account</span>
+                <select className="input" name="account_id" value={form.account_id} onChange={handleFormChange}>
+                  {accounts.map((a) => (
+                    <option key={a.account_id} value={a.account_id}>{a.account_name}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="field">
+                <span>Category</span>
+                <select className="input" name="category_id" value={form.category_id} onChange={handleFormChange}>
+                  <option value="">Choose…</option>
+                  {categories.map((c) => (
+                    <option key={c.category_id} value={c.category_id}>{c.category_name}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+            <div className="field-row">
+              <label className="field">
+                <span>Type</span>
+                <select className="input" name="txn_type" value={form.txn_type} onChange={handleFormChange}>
+                  <option value="debit">Money out (debit)</option>
+                  <option value="credit">Money in (credit)</option>
+                </select>
+              </label>
+              {editingId !== null && (
+                <label className="field">
+                  <span>Merchant</span>
+                  <input className="input" type="text" name="merchant" value={form.merchant} onChange={handleFormChange} />
+                </label>
+              )}
+            </div>
+            <label className="field">
+              <span>Description</span>
+              <input className="input" type="text" name="description" value={form.description} onChange={handleFormChange} />
+            </label>
+            <label className="check">
+              <input type="checkbox" name="is_recurring" checked={form.is_recurring} onChange={handleFormChange} />
+              Recurring payment
+            </label>
+          </div>
+
+          {formError && <p className="neg" style={{ marginTop: 12, fontWeight: 600 }}>{formError}</p>}
+
+          <div className="btn-row">
+            <button className="btn" onClick={() => setForm(null)}>Cancel</button>
+            <button className="btn btn-primary" onClick={handleSaveForm} disabled={!formValid}>
+              {editingId === null ? "Add transaction" : "Save changes"}
+            </button>
+          </div>
+        </Modal>
+      )}
+
+      {splitting && (
+        <Modal onClose={() => setSplitting(null)}>
+          <h2>Split transaction</h2>
+          <p className="small muted" style={{ marginBottom: 16 }}>
+            {splitting.description} · {inrExact(splitting.amount)}. Divide it across categories; the parts must add up exactly.
+          </p>
+
+          {splitting.parts.map((part, index) => (
+            <div className="split-line" key={index}>
+              <select className="input" value={part.category_id} onChange={(e) => changeSplitPart(index, "category_id", e.target.value)}>
+                <option value="">Category…</option>
+                {categories.map((c) => (
+                  <option key={c.category_id} value={c.category_id}>{c.category_name}</option>
+                ))}
+              </select>
+              <input
+                className="input"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Amount"
+                value={part.amount}
+                onChange={(e) => changeSplitPart(index, "amount", e.target.value)}
+              />
+              {splitting.parts.length > 2 ? (
+                <button
+                  className="btn btn-ghost"
+                  onClick={() => setSplitting({ ...splitting, parts: splitting.parts.filter((_, i) => i !== index) })}
+                >
+                  ✕
+                </button>
+              ) : (
+                <span />
+              )}
+            </div>
+          ))}
+
+          <button
+            className="btn btn-ghost"
+            onClick={() => setSplitting({ ...splitting, parts: [...splitting.parts, { category_id: "", amount: "" }] })}
+          >
+            + Add part
+          </button>
+
+          <p className={`remaining num ${splitRemaining === 0 ? "pos" : ""}`}>
+            {splitRemaining === 0 ? "Balanced ✓" : `Remaining: ${inrExact(splitRemaining)}`}
+          </p>
+          {splitting.error && <p className="neg" style={{ marginTop: 8, fontWeight: 600 }}>{splitting.error}</p>}
+
+          <div className="btn-row">
+            <button className="btn" onClick={() => setSplitting(null)}>Cancel</button>
+            <button className="btn btn-primary" onClick={handleSaveSplit} disabled={!splitReady}>Save split</button>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

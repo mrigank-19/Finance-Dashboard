@@ -1,12 +1,48 @@
 import { useState, useEffect } from "react";
+import { API_BASE } from "./api";
 
-const API_BASE = "http://127.0.0.1:8000";
+function UploadCard({ title, hint, button, accountId, endpoint, onResult }) {
+  const [file, setFile] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const handleUpload = async () => {
+    if (!file || !accountId) return;
+
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("account_id", accountId);
+
+    setBusy(true);
+    try {
+      const response = await fetch(`${API_BASE}${endpoint}`, {
+        method: "POST",
+        body: formData,
+      });
+      const data = await response.json();
+      onResult(response.ok ? { ok: true, ...data } : { ok: false });
+    } catch {
+      onResult({ ok: false });
+    }
+    setBusy(false);
+  };
+
+  return (
+    <div className="card upload">
+      <div>
+        <h3>{title}</h3>
+        <p className="small muted">{hint}</p>
+      </div>
+      <input type="file" accept=".csv" onChange={(e) => setFile(e.target.files[0])} />
+      <button className="btn btn-primary" onClick={handleUpload} disabled={!file || !accountId || busy}>
+        {busy ? "Uploading…" : button}
+      </button>
+    </div>
+  );
+}
 
 function DataImport() {
-  const [accountId, setAccountId] = useState(1);
-  const [bankFile, setBankFile] = useState(null);
-  const [stockFile, setStockFile] = useState(null);
-  const [mfFile, setMfFile] = useState(null);
+  const [accounts, setAccounts] = useState([]);
+  const [accountId, setAccountId] = useState("");
   const [result, setResult] = useState(null);
   const [history, setHistory] = useState([]);
 
@@ -18,91 +54,101 @@ function DataImport() {
 
   useEffect(() => {
     fetchHistory();
+    fetch(`${API_BASE}/accounts`)
+      .then((res) => res.json())
+      .then((data) => {
+        setAccounts(data);
+        if (data.length > 0) setAccountId(String(data[0].account_id));
+      });
   }, []);
 
-  const handleUpload = async (file, endpoint) => {
-    if (!file) return;
-
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("account_id", accountId);
-
-    const response = await fetch(`${API_BASE}${endpoint}`, {
-      method: "POST",
-      body: formData,
-    });
-    const data = await response.json();
-    setResult(data);
+  const handleResult = (r) => {
+    setResult(r);
     fetchHistory();
   };
 
+  const accountName = (id) => accounts.find((a) => a.account_id === id)?.account_name ?? `#${id}`;
+
   return (
-    <div>
-      <h1>Data Import</h1>
-
-      <label>
-        Account ID:{" "}
-        <input
-          type="number"
-          value={accountId}
-          onChange={(e) => setAccountId(e.target.value)}
-        />
-      </label>
-
-      <div>
-        <h3>Bank Statement</h3>
-        <input type="file" onChange={(e) => setBankFile(e.target.files[0])} />
-        <button onClick={() => handleUpload(bankFile, "/import/transactions")}>
-          Upload Bank CSV
-        </button>
-      </div>
-
-      <div>
-        <h3>Stock Holdings</h3>
-        <input type="file" onChange={(e) => setStockFile(e.target.files[0])} />
-        <button onClick={() => handleUpload(stockFile, "/import/holdings/stocks")}>
-          Upload Stock CSV
-        </button>
-      </div>
-
-      <div>
-        <h3>Mutual Fund Holdings</h3>
-        <input type="file" onChange={(e) => setMfFile(e.target.files[0])} />
-        <button onClick={() => handleUpload(mfFile, "/import/holdings/mf")}>
-          Upload MF CSV
-        </button>
+    <div className="stack">
+      <div className="page-head">
+        <h1>Import</h1>
+        <label className="field" style={{ minWidth: 220 }}>
+          <span>Import into account</span>
+          <select className="input" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+            {accounts.map((a) => (
+              <option key={a.account_id} value={a.account_id}>{a.account_name}</option>
+            ))}
+          </select>
+        </label>
       </div>
 
       {result && (
-        <div>
-          <p>Rows added: {result.rows_added}</p>
-          <p>Duplicate rows skipped: {result.duplicate_rows}</p>
+        <div className={`toast ${result.ok ? "" : "error"}`}>
+          {result.ok
+            ? `${result.rows_added} added · ${result.duplicate_rows} duplicates skipped`
+            : "Import failed. Check the file and that the backend is running."}
         </div>
       )}
 
-      <h2>Import History</h2>
-      <table border="1" cellPadding="6">
-        <thead>
-          <tr>
-            <th>Type</th>
-            <th>Account</th>
-            <th>Rows Added</th>
-            <th>Duplicates</th>
-            <th>Imported At</th>
-          </tr>
-        </thead>
-        <tbody>
-          {history.map((row) => (
-            <tr key={row.import_id}>
-              <td>{row.import_type}</td>
-              <td>{row.account_id}</td>
-              <td>{row.number_rows_added}</td>
-              <td>{row.duplicate_rows}</td>
-              <td>{row.imported_at}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="grid-4">
+        <UploadCard
+          title="Bank statement"
+          hint="Also refreshes the account balance, bills and net worth."
+          button="Upload bank CSV"
+          accountId={accountId}
+          endpoint="/import/transactions"
+          onResult={handleResult}
+        />
+        <UploadCard
+          title="Stock holdings"
+          hint="Pick your broker account above."
+          button="Upload stock CSV"
+          accountId={accountId}
+          endpoint="/import/holdings/stocks"
+          onResult={handleResult}
+        />
+        <UploadCard
+          title="Mutual funds"
+          hint="Pick your MF folio account above."
+          button="Upload MF CSV"
+          accountId={accountId}
+          endpoint="/import/holdings/mf"
+          onResult={handleResult}
+        />
+      </div>
+
+      <div className="card">
+        <div className="card-title">Import history</div>
+        {history.length === 0 ? (
+          <p className="muted">No imports yet.</p>
+        ) : (
+          <div className="table-wrap">
+            <table className="txns">
+              <thead>
+                <tr>
+                  <th>Type</th>
+                  <th>Account</th>
+                  <th className="r">Added</th>
+                  <th className="r">Duplicates</th>
+                  <th>When</th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.map((row) => (
+                  <tr key={row.import_id}>
+                    <td><span className="chip">{row.import_type}</span></td>
+                    <td>{accountName(row.account_id)}</td>
+                    <td className="r num">{row.number_rows_added}</td>
+                    <td className="r num">{row.duplicate_rows}</td>
+                    <td className="muted">{String(row.imported_at).replace("T", " ").slice(0, 16)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
     </div>
   );
 }
