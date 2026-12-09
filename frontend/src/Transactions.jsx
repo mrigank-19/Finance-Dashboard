@@ -50,7 +50,7 @@ function Transactions() {
   const reload = () => setReloadKey((k) => k + 1);
 
   useEffect(() => {
-    fetch(`${API_BASE}/accounts`).then((res) => res.json()).then(setAccounts);
+    fetch(`${API_BASE}/accounts`).then((res) => res.json()).then((list) => setAccounts(list.filter((a) => a.account_type === "bank" || a.account_type === "cash")));
     fetch(`${API_BASE}/categories`).then((res) => res.json()).then(setCategories);
   }, []);
 

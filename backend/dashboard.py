@@ -40,37 +40,55 @@ def _f(value):
 
 # ---------------------------------------------------------------- net worth
 
+def holdings_rows(conn):
+    """Every holding with the platform it is kept on (Groww, Zerodha...). Holdings are not tied to an account.
+    Before migration_accounts.sql has been run the platform is read from the old broker account's name."""
+    cols = "h.holding_id, h.instrument_name, h.instrument_type, h.quantity, h.avg_buy_price, h.current_price, h.isin, h.folio_number"
+    try:
+        rows = conn.execute(text(f"SELECT {cols}, h.platform AS platform FROM holdings h")).mappings().all()
+    except Exception:
+        rows = conn.execute(text(
+            f"SELECT {cols}, a.account_name AS platform FROM holdings h LEFT JOIN accounts a ON a.account_id = h.account_id"
+        )).mappings().all()
+    return [dict(r, platform=r["platform"] or "Other") for r in rows]
+
+
+def holding_value(row):
+    """(value, cost) of one holding. A holding with no price is valued at what you paid."""
+    qty, avg = _f(row["quantity"]), _f(row["avg_buy_price"])
+    price = _f(row["current_price"]) if row["current_price"] is not None else avg
+    return qty * price, qty * avg
+
+
 def get_accounts_and_net_worth(conn):
+    """Accounts are places your money moves through: bank accounts, cash and fixed deposits.
+    Investments are separate: they come from the holdings table and are not accounts."""
     result = conn.execute(text("""
-        SELECT a.account_id, a.account_name, a.account_type, a.current_balance,
-               COALESCE(SUM(h.quantity * h.current_price), 0) AS holdings_value,
-               COALESCE(SUM(h.quantity * h.avg_buy_price), 0) AS holdings_cost
-        FROM accounts a
-        LEFT JOIN holdings h ON h.account_id = a.account_id
-        WHERE a.account_type IS NULL OR a.account_type <> 'aa_sandbox'
-        GROUP BY a.account_id, a.account_name, a.account_type, a.current_balance
-        ORDER BY a.account_id
+        SELECT account_id, account_name, account_type, current_balance
+        FROM accounts
+        WHERE account_type IS NULL OR account_type NOT IN ('aa_sandbox', 'broker', 'mf_folio')
+        ORDER BY account_id
     """))
 
     accounts = []
-    cash = investments = invested = 0.0
+    cash = 0.0
     for row in result.mappings():
-        kind = "investment" if row["account_type"] in INVEST_TYPES else "cash"
-        if kind == "investment":
-            balance = _f(row["holdings_value"])
-            investments += balance
-            invested += _f(row["holdings_cost"])
-        else:
-            balance = _f(row["current_balance"])
-            cash += balance
+        balance = _f(row["current_balance"])
+        cash += balance
         accounts.append({
             "account_id": row["account_id"],
             "account_name": row["account_name"],
             "account_type": row["account_type"],
-            "kind": kind,
+            "kind": "cash",
             "balance": round(balance, 2),
-            "balance_known": kind == "investment" or row["current_balance"] is not None,
+            "balance_known": row["current_balance"] is not None,
         })
+
+    investments = invested = 0.0
+    for h in holdings_rows(conn):
+        value, cost = holding_value(h)
+        investments += value
+        invested += cost
 
     # what you still owe on loans (Stage 6); 0 until migration_stage6.sql has been run
     try:

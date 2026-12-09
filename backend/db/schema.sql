@@ -55,8 +55,7 @@ create table budgets (
 
 create table holdings(
 	holding_id int auto_increment primary key,
-    account_id int,
-    foreign key (account_id) references accounts(account_id),
+    platform varchar(40),
     instrument_name varchar(50),
     instrument_type Enum('stocks','mf'),
     quantity decimal(12,3),
@@ -86,6 +85,7 @@ create table import_log (
 	import_id int auto_increment primary key,
     account_id int,
     foreign key (account_id) references accounts(account_id),
+    platform varchar(40) null,
     import_type ENUM('bank','stock','mf'),
     number_rows_added int,
     duplicate_rows int,

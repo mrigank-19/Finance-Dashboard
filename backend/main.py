@@ -2,7 +2,8 @@ from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from import_transactions import import_transactions
-from import_holdings import import_stock_holdings, import_mf_holdings
+from import_holdings import import_stock_holdings, import_mf_holdings, clean_platform
+from statement_reader import StatementError
 import shutil
 import os
 from db import engine
@@ -20,8 +21,8 @@ from goals import get_goals, create_goal, update_goal, add_to_goal, delete_goal
 from idle import get_idle, DEFAULT_MIN_IDLE, DEFAULT_DAYS, DEFAULT_BUFFER_MONTHS
 from cards import get_cards, payoff, create_card, update_card, delete_card
 from loans import get_loans, get_loan_detail, optimize, create_loan, update_loan, delete_loan
-from portfolio import (get_investments, get_net_worth_page, create_manual_account,
-                       update_manual_account, delete_manual_account)
+from portfolio import (get_investments, get_net_worth_page, create_manual_account, update_manual_account,
+                       delete_manual_account, list_accounts, check_txn_account)
 
 app = FastAPI()
 
@@ -67,101 +68,113 @@ def read_root():
     return {"message": "Hello from FastAPI"}
 
 
-@app.post("/import/transactions")
-async def import_transactions_endpoint(file: UploadFile = File(...), account_id: int = Form(...)):
-    temp_path = f"temp_{file.filename}"
+def _save_upload(file):
+    temp_path = f"temp_{os.path.basename(file.filename or 'upload')}.csv"
     with open(temp_path, "wb") as buffer:
         shutil.copyfileobj(file.file, buffer)
+    return temp_path
 
-    added, duplicates = import_transactions(temp_path, account_id)
 
-    os.remove(temp_path)
+def _log_import(conn, import_type, added, duplicates, account_id=None, platform=None):
+    params = {"account_id": account_id, "import_type": import_type, "added": added, "duplicates": duplicates}
+    if platform is None:
+        conn.execute(text("""
+            INSERT INTO import_log (account_id, import_type, number_rows_added, duplicate_rows)
+            VALUES (:account_id, :import_type, :added, :duplicates)
+        """), params)
+    else:
+        conn.execute(text("""
+            INSERT INTO import_log (account_id, platform, import_type, number_rows_added, duplicate_rows)
+            VALUES (:account_id, :platform, :import_type, :added, :duplicates)
+        """), {**params, "platform": platform})
+    conn.commit()
+
+
+def _holdings_ready(conn):
+    """True once migration_accounts.sql has been run (holdings and import_log have a platform column)."""
+    try:
+        conn.execute(text("SELECT platform FROM holdings LIMIT 1"))
+        conn.execute(text("SELECT platform FROM import_log LIMIT 1"))
+        return True
+    except Exception:
+        return False
+
+
+@app.post("/import/transactions")
+async def import_transactions_endpoint(file: UploadFile = File(...), account_id: int = Form(...)):
+    with engine.connect() as conn:
+        problem = check_txn_account(conn, account_id)
+    if problem:
+        raise HTTPException(status_code=400, detail=problem)
+
+    temp_path = _save_upload(file)
+    try:
+        added, duplicates = import_transactions(temp_path, account_id)
+    except StatementError as problem:
+        raise HTTPException(status_code=400, detail=str(problem))
+    finally:
+        os.remove(temp_path)
 
     with engine.connect() as conn:
-        conn.execute(text("""
-            INSERT INTO import_log (account_id, import_type, number_rows_added, duplicate_rows) VALUES (:account_id,:import_type,:number_rows_added, :duplicate_rows)
-        """),
-            {
-                "account_id": account_id,
-                "import_type": "bank",
-                "number_rows_added": added,
-                "duplicate_rows": duplicates
-            }
-        )
-        conn.commit()
+        _log_import(conn, "bank", added, duplicates, account_id=account_id)
         apply_recurring(conn)
         snapshot_net_worth(conn)
 
     return {"rows_added": added, "duplicate_rows": duplicates}
 
-@app.post("/import/holdings/stocks")
-async def import_stock_holdings_endpoint(file: UploadFile = File(...), account_id: int = Form(...)):
-    temp_path = f"temp_{file.filename}"
-    with open(temp_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
 
-    added, duplicates = import_stock_holdings(temp_path, account_id)
+def _import_holdings(file, platform, importer, import_type):
+    try:
+        platform = clean_platform(platform)
+    except StatementError as problem:
+        raise HTTPException(status_code=400, detail=str(problem))
+    with engine.connect() as conn:
+        if not _holdings_ready(conn):
+            raise HTTPException(status_code=400, detail="Run backend/db/migration_accounts.sql in MySQL first, then try again.")
 
-    os.remove(temp_path)
+    temp_path = _save_upload(file)
+    try:
+        added, duplicates = importer(temp_path, platform)
+    except StatementError as problem:
+        raise HTTPException(status_code=400, detail=str(problem))
+    finally:
+        os.remove(temp_path)
 
     with engine.connect() as conn:
-        conn.execute(
-            text("""
-                INSERT INTO import_log (account_id, import_type, number_rows_added, duplicate_rows) VALUES (:account_id,:import_type,:number_rows_added, :duplicate_rows)
-            """),
-            {
-                "account_id": account_id,
-                "import_type": "stock",
-                "number_rows_added": added,
-                "duplicate_rows": duplicates
-            }
-        )
-        conn.commit()
+        _log_import(conn, import_type, added, duplicates, platform=platform)
         snapshot_net_worth(conn)
-
     return {"rows_added": added, "duplicate_rows": duplicates}
+
+
+@app.post("/import/holdings/stocks")
+async def import_stock_holdings_endpoint(file: UploadFile = File(...), platform: str = Form("")):
+    return _import_holdings(file, platform, import_stock_holdings, "stock")
+
 
 @app.post("/import/holdings/mf")
-async def import_mf_holdings_endpoint(file: UploadFile = File(...), account_id: int = Form(...)):
-    temp_path = f"temp_{file.filename}"
-    with open(temp_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-
-    added, duplicates = import_mf_holdings(temp_path, account_id)
-
-    os.remove(temp_path)
-
-    with engine.connect() as conn:
-        conn.execute(
-            text("""
-                INSERT INTO import_log (account_id, import_type, number_rows_added, duplicate_rows) VALUES (:account_id,:import_type,:number_rows_added, :duplicate_rows)
-            """),
-            {
-                "account_id": account_id,
-                "import_type": "mf",
-                "number_rows_added": added,
-                "duplicate_rows": duplicates
-            }
-        )
-        conn.commit()
-        snapshot_net_worth(conn)
-
-    return {"rows_added": added, "duplicate_rows": duplicates}
+async def import_mf_holdings_endpoint(file: UploadFile = File(...), platform: str = Form("")):
+    return _import_holdings(file, platform, import_mf_holdings, "mf")
 
 
 @app.get("/import/history")
 def get_import_history():
     with engine.connect() as conn:
-        result = conn.execute(text("""SELECT * FROM import_log ORDER BY imported_at DESC"""))
+        try:
+            result = conn.execute(text("""
+                SELECT l.*, a.account_name FROM import_log l
+                LEFT JOIN accounts a ON a.account_id = l.account_id ORDER BY l.imported_at DESC, l.import_id DESC
+            """))
+        except Exception:
+            result = conn.execute(text("SELECT * FROM import_log ORDER BY imported_at DESC"))
         rows = [dict(row._mapping) for row in result]
+    for r in rows:
+        r["label"] = r.get("account_name") or r.get("platform") or "-"
     return rows
 
 @app.get("/accounts")
 def get_accounts():
     with engine.connect() as conn:
-        result = conn.execute(text("SELECT account_id, account_name, account_type FROM accounts"))
-        rows = [dict(row._mapping) for row in result]
-    return rows
+        return list_accounts(conn)
 
 
 @app.get("/categories")
@@ -188,6 +201,9 @@ def create_transaction(txn: TransactionCreate):
     """)
 
     with engine.connect() as conn:
+        problem = check_txn_account(conn, txn.account_id)
+        if problem:
+            return {"status": "error", "message": problem}
         result = conn.execute(
             check_query,
             {
@@ -256,6 +272,9 @@ def update_transaction(transaction_id: int, txn: TransactionUpdate):
         result = conn.execute(exists_query, {"transaction_id": transaction_id})
         if result.scalar() == 0:
             return {"status": "not_found", "message": "Transaction not found."}
+        problem = check_txn_account(conn, txn.account_id)
+        if problem:
+            return {"status": "error", "message": problem}
 
         conn.execute(
             update_query,
@@ -531,9 +550,9 @@ def delete_budget(category_id: int, month: str | None = None):
 
 class ManualAccount(BaseModel):
     account_name: str
-    account_type: str | None = None        # 'cash' or 'fd' (only used when creating)
-    balance: float
-    interest_rate: float | None = None     # fixed deposits only
+    account_type: str | None = None        # 'bank', 'cash' or 'fd' (only used when creating)
+    balance: float | None = None           # optional for a bank account (its statements set it)
+    interest_rate: float | None = None     # bank accounts (savings rate) and fixed deposits
     maturity_date: str | None = None       # fixed deposits only, 2027-03-31
 
 

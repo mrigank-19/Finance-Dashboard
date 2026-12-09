@@ -188,7 +188,7 @@ function Investments() {
                 <tr key={h.holding_id}>
                   <td className="desc">
                     <b>{h.name}</b>
-                    <small>{h.type === "mf" ? "Mutual fund" : "Stock"} · {h.account}</small>
+                    <small>{h.type === "mf" ? "Mutual fund" : "Stock"} · {h.platform}</small>
                   </td>
                   <td className="r num hide-sm">{Number(h.quantity.toFixed(3))}</td>
                   <td className="r num hide-sm">{inrExact(h.avg_price)}</td>

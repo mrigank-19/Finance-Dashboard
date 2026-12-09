@@ -2,26 +2,30 @@ import pandas as pd
 from sqlalchemy import text
 from db import engine
 from categorize import match_category
+from statement_reader import read_statement
 
 
 def update_account_balance(conn, df, account_id):
     """Store the balance from the newest row of the statement as the account's
     current balance. Skipped when the statement is older than data we already have,
     so re-importing an old file can't overwrite a newer balance."""
-    if "Balance" not in df.columns:
+    balances = df["Balance"]
+    if balances.notna().sum() == 0:
         return
 
-    stamps = pd.to_datetime(df["Transaction Date"], format="%d-%m-%Y %H:%M")
-    newest = stamps[::-1].idxmax()  # reversed so a tie picks the last row of the file
-    balance = pd.to_numeric(str(df.loc[newest, "Balance"]).replace(",", ""), errors="coerce")
-    if pd.isna(balance):
-        return
+    # statements list rows oldest-first or newest-first; on a tie (same timestamp) the newer row
+    # is the last one in an oldest-first file and the first one in a newest-first file
+    oldest_first = df["stamp"].iloc[0] <= df["stamp"].iloc[-1]
+    order = df.index[::-1] if oldest_first else df.index
+    with_balance = [i for i in order if pd.notna(balances[i])]
+    newest = max(with_balance, key=lambda i: (df.loc[i, "stamp"], -with_balance.index(i)))
+    balance = balances[newest]
 
     latest_in_db = conn.execute(
         text("SELECT MAX(transaction_date) FROM transactions WHERE account_id = :account_id"),
         {"account_id": account_id},
     ).scalar()
-    if latest_in_db is not None and stamps[newest].date() < pd.to_datetime(latest_in_db).date():
+    if latest_in_db is not None and df.loc[newest, "stamp"].date() < pd.to_datetime(latest_in_db).date():
         return
 
     conn.execute(
@@ -31,19 +35,8 @@ def update_account_balance(conn, df, account_id):
 
 
 def import_transactions(file_path, account_id):
-    df = pd.read_csv(file_path)
-    df["date_only"] = pd.to_datetime(
-        df["Transaction Date"], format="%d-%m-%Y %H:%M"
-    ).dt.date
-
-    df["Amount"] = df["Amount"].astype(str).str.replace(",", "", regex=False)
-    df["Amount"] = df["Amount"].astype(float)
-
-    mapping = {"DR": "debit", "CR": "credit"}
-
-    df["txn_type"] = df["Dr / Cr"].map(mapping)
-
-    print(df["txn_type"].unique())
+    """Raises statement_reader.StatementError for a file that isn't a readable bank statement."""
+    df = read_statement(file_path)
 
     committed_rows = 0
     duplicate_rows = 0
@@ -74,7 +67,7 @@ def import_transactions(file_path, account_id):
                 {
                     "account_id": account_id,
                     "transaction_date": df.iloc[i]["date_only"],
-                    "amount": df.iloc[i]["Amount"],
+                    "amount": float(df.iloc[i]["Amount"]),
                     "description": df.iloc[i]["Description"],
                 },
             )
@@ -88,7 +81,7 @@ def import_transactions(file_path, account_id):
                         "account_id": account_id,
                         "transaction_date": df.iloc[i]["date_only"],
                         "category_id": category_id,
-                        "amount": df.iloc[i]["Amount"],
+                        "amount": float(df.iloc[i]["Amount"]),
                         "description": df.iloc[i]["Description"],
                         "txn_type": df.iloc[i]["txn_type"],
                         "merchant": merchant,

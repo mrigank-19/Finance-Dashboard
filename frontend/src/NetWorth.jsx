@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router-dom";
 import { API_BASE, inr, fullDate, shortDate, pctLabel, monthYear } from "./api";
-import Modal from "./Modal";
+import AccountForm from "./AccountForm.jsx";
 import TrendChart from "./TrendChart";
 
 const COLORS = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "var(--c6)"];
@@ -11,7 +11,6 @@ const RANGES = [
   { key: 180, label: "6M" },
   { key: 0, label: "All" },
 ];
-const emptyForm = { mode: "add", account_id: null, account_type: "cash", account_name: "", balance: "", interest_rate: "", maturity_date: "", error: "" };
 
 function maturityText(days) {
   if (days === null) return "";
@@ -61,66 +60,11 @@ function NetWorth() {
   const { net_worth: nw, change_30d: change, breakdown, groups } = data;
   const reload = () => setReloadKey((k) => k + 1);
 
-  const openEdit = (a) =>
-    setForm({
-      mode: "edit",
-      account_id: a.account_id,
-      account_type: a.account_type,
-      account_name: a.account_name,
-      balance: String(a.balance),
-      interest_rate: a.interest_rate !== null ? String(a.interest_rate) : "",
-      maturity_date: a.maturity_date || "",
-      error: "",
-    });
-
-  const change_ = (e) => setForm({ ...form, [e.target.name]: e.target.value });
-
-  const valid = form && form.account_name.trim() !== "" && form.balance !== "" && Number(form.balance) >= 0;
-
-  const save = () => {
-    const isEdit = form.mode === "edit";
-    const body = {
-      account_name: form.account_name.trim(),
-      account_type: isEdit ? null : form.account_type,
-      balance: Number(form.balance),
-      interest_rate: form.account_type === "fd" && form.interest_rate !== "" ? Number(form.interest_rate) : null,
-      maturity_date: form.account_type === "fd" && form.maturity_date ? form.maturity_date : null,
-    };
-    fetch(isEdit ? `${API_BASE}/accounts/${form.account_id}` : `${API_BASE}/accounts/manual`, {
-      method: isEdit ? "PUT" : "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    })
-      .then((res) => res.json())
-      .then((json) => {
-        if (json.status === "success") {
-          setForm(null);
-          reload();
-        } else {
-          setForm({ ...form, error: json.message || "Could not save." });
-        }
-      })
-      .catch(() => setForm({ ...form, error: "Could not reach the backend." }));
-  };
-
-  const remove = () => {
-    fetch(`${API_BASE}/accounts/${form.account_id}`, { method: "DELETE" })
-      .then((res) => res.json())
-      .then((json) => {
-        if (json.status === "success") {
-          setForm(null);
-          reload();
-        } else {
-          setForm({ ...form, error: json.message });
-        }
-      });
-  };
-
   return (
     <div className="stack">
       <div className="page-head">
         <h1>Net worth</h1>
-        <button className="btn btn-primary" onClick={() => setForm({ ...emptyForm })}>+ Add account</button>
+        <button className="btn btn-primary" onClick={() => setForm({})}>+ Add account</button>
       </div>
 
       <div className="card">
@@ -194,16 +138,16 @@ function NetWorth() {
                     <div className="title">{a.account_name}</div>
                     <div className="sub">
                       {a.type_label}
-                      {detail && ` · ${detail}`} · {a.editable ? "Added by you" : "Imported"}
+                      {detail && ` · ${detail}`} · {a.origin}
                     </div>
                   </div>
                   <div className="amt num">{a.balance_known ? inr(a.balance) : "—"}</div>
                 </>
               );
               return a.editable ? (
-                <button className="row row-btn" key={a.account_id} onClick={() => openEdit(a)}>{body}</button>
+                <button className="row row-btn" key={a.account_id} onClick={() => setForm(a)}>{body}</button>
               ) : (
-                <div className="row" key={a.account_id} title="Updates when you import a new file">{body}</div>
+                <div className="row" key={a.account_id ?? a.account_name} title="Updates when you import a new file">{body}</div>
               );
             })}
           </div>
@@ -240,53 +184,14 @@ function NetWorth() {
       )}
 
       {form && (
-        <Modal onClose={() => setForm(null)}>
-          <h2>{form.mode === "add" ? "Add account" : form.account_name}</h2>
-          <p className="small muted" style={{ marginBottom: 16 }}>
-            For money that isn&apos;t in an imported statement. You keep the balance up to date yourself.
-          </p>
-          <div className="stack" style={{ gap: 12 }}>
-            {form.mode === "add" && (
-              <label className="field">
-                <span>Type</span>
-                <select className="input" name="account_type" value={form.account_type} onChange={change_}>
-                  <option value="cash">Cash</option>
-                  <option value="fd">Fixed deposit</option>
-                </select>
-              </label>
-            )}
-            <div className="field-row">
-              <label className="field">
-                <span>Name</span>
-                <input className="input" name="account_name" maxLength={30} placeholder={form.account_type === "fd" ? "e.g. SBI FD" : "e.g. Wallet"} value={form.account_name} onChange={change_} />
-              </label>
-              <label className="field">
-                <span>{form.account_type === "fd" ? "Current value (₹)" : "Balance (₹)"}</span>
-                <input className="input" type="number" name="balance" min="0" step="0.01" value={form.balance} onChange={change_} />
-              </label>
-            </div>
-            {form.account_type === "fd" && (
-              <div className="field-row">
-                <label className="field">
-                  <span>Interest rate (% a year, optional)</span>
-                  <input className="input" type="number" name="interest_rate" min="0" max="100" step="0.01" value={form.interest_rate} onChange={change_} />
-                </label>
-                <label className="field">
-                  <span>Matures on (optional)</span>
-                  <input className="input" type="date" name="maturity_date" value={form.maturity_date} onChange={change_} />
-                </label>
-              </div>
-            )}
-          </div>
-          {form.error && <p className="neg" style={{ marginTop: 12, fontWeight: 600 }}>{form.error}</p>}
-          <div className="btn-row" style={{ justifyContent: "space-between" }}>
-            <span>{form.mode === "edit" && <button className="btn btn-ghost btn-danger" onClick={remove}>Remove</button>}</span>
-            <span className="btn-row">
-              <button className="btn" onClick={() => setForm(null)}>Cancel</button>
-              <button className="btn btn-primary" onClick={save} disabled={!valid}>{form.mode === "add" ? "Add" : "Save"}</button>
-            </span>
-          </div>
-        </Modal>
+        <AccountForm
+          initial={form.account_id ? form : null}
+          onClose={() => setForm(null)}
+          onSaved={() => {
+            setForm(null);
+            reload();
+          }}
+        />
       )}
     </div>
   );

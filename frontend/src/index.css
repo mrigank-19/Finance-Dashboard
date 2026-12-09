@@ -473,3 +473,8 @@ a.btn { display: inline-flex; align-items: center; }
 .compare { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
 .compare-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
 .fire-how { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+
+/* ---- accounts vs investments ---- */
+.import-grid { align-items: stretch; }
+.holdings-row { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.field small { font-size: 12px; }
