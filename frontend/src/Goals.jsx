@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import { API_BASE, inr, monthYear, monthsLabel } from "./api";
 import GoalForm from "./GoalForm";
 import IdleCash from "./IdleCash";
+import Fire from "./Fire.jsx";
 import ProgressBar from "./ProgressBar";
 import Modal from "./Modal";
 
@@ -192,7 +193,8 @@ function GoalList() {
 
 function Goals() {
   const [params, setParams] = useSearchParams();
-  const tab = params.get("tab") === "idle" ? "idle" : "goals";
+  const requested = params.get("tab");
+  const tab = requested === "idle" || requested === "fire" ? requested : "goals";
   const pick = (t) => setParams(t === "goals" ? {} : { tab: t }, { replace: true });
   return (
     <div className="stack">
@@ -202,8 +204,9 @@ function Goals() {
       <div className="seg" style={{ alignSelf: "flex-start" }}>
         <button className={tab === "goals" ? "on" : ""} onClick={() => pick("goals")}>Savings goals</button>
         <button className={tab === "idle" ? "on" : ""} onClick={() => pick("idle")}>Idle cash</button>
+        <button className={tab === "fire" ? "on" : ""} onClick={() => pick("fire")}>FIRE and what-if</button>
       </div>
-      {tab === "idle" ? <IdleCash /> : <GoalList />}
+      {tab === "idle" ? <IdleCash /> : tab === "fire" ? <Fire /> : <GoalList />}
     </div>
   );
 }

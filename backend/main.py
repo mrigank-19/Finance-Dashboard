@@ -14,6 +14,7 @@ from dashboard import get_dashboard, snapshot_net_worth
 from budgets import get_budget_overview, set_budget, remove_budget
 from health import get_health
 from subscriptions import get_subscriptions, hide_subscription, unhide_subscription
+from fire import get_fire
 from reports import get_report, get_trends, parse_range, default_range, export_transactions, export_summary
 from goals import get_goals, create_goal, update_goal, add_to_goal, delete_goal
 from idle import get_idle, DEFAULT_MIN_IDLE, DEFAULT_DAYS, DEFAULT_BUFFER_MONTHS
@@ -815,6 +816,19 @@ def _range_or_400(start, end):
     if error:
         raise HTTPException(status_code=400, detail=error)
     return s, e
+
+
+@app.get("/fire")
+def fire(monthly_expense: float | None = None, corpus: float | None = None, monthly_saving: float | None = None,
+         return_pct: float | None = None, inflation_pct: float | None = None, swr_pct: float | None = None,
+         age: float | None = None, cuts: str | None = None, extra_income: float | None = None):
+    with engine.connect() as conn:
+        try:
+            return get_fire(conn, monthly_expense=monthly_expense, corpus=corpus, monthly_saving=monthly_saving,
+                            return_pct=return_pct, inflation_pct=inflation_pct, swr_pct=swr_pct, age=age,
+                            cuts=cuts, extra_income=extra_income)
+        except ValueError as problem:
+            raise HTTPException(status_code=400, detail=str(problem))
 
 
 @app.get("/reports")
