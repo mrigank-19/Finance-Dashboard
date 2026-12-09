@@ -107,15 +107,54 @@ def get_import_history():
     return rows
 
 @app.get("/transactions")
-def get_transactions():
+def get_transactions(
+    start_date: str | None = None,
+    end_date: str | None = None,
+    account_id: int | None = None,
+    category_id: int | None = None,
+    min_amount: float | None = None,
+    max_amount: float | None = None,
+):
+    conditions = []
+    params = {}
+
+    if start_date is not None:
+        conditions.append("t.transaction_date >= :start_date")
+        params["start_date"] = start_date
+
+    if end_date is not None:
+        conditions.append("t.transaction_date <= :end_date")
+        params["end_date"] = end_date
+
+    if account_id is not None:
+        conditions.append("t.account_id = :account_id")
+        params["account_id"] = account_id
+
+    if category_id is not None:
+        conditions.append("t.category_id = :category_id")
+        params["category_id"] = category_id
+
+    if min_amount is not None:
+        conditions.append("t.amount >= :min_amount")
+        params["min_amount"] = min_amount
+
+    if max_amount is not None:
+        conditions.append("t.amount <= :max_amount")
+        params["max_amount"] = max_amount
+
+    query = """
+        SELECT t.*, a.account_name, c.category_name
+        FROM transactions t
+        LEFT JOIN accounts a ON t.account_id = a.account_id
+        LEFT JOIN categories c ON t.category_id = c.category_id
+    """
+
+    if conditions:
+        query += " WHERE " + " AND ".join(conditions)
+
+    query += " ORDER BY t.transaction_date DESC, t.transaction_id DESC"
+
     with engine.connect() as conn:
-        result = conn.execute(
-            text("""
-                SELECT t.*, a.account_name, c.category_name
-                FROM transactions t
-                LEFT JOIN accounts a ON t.account_id = a.account_id
-                LEFT JOIN categories c ON t.category_id = c.category_id
-                ORDER BY t.transaction_date DESC, t.transaction_id DESC
-            """))
+        result = conn.execute(text(query), params)
         rows = [dict(row._mapping) for row in result]
     return rows
