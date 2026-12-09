@@ -12,6 +12,8 @@ from datetime import datetime
 from recurring import get_recurring, apply_recurring, get_freshness
 from dashboard import get_dashboard, snapshot_net_worth
 from budgets import get_budget_overview, set_budget, remove_budget
+from health import get_health
+from subscriptions import get_subscriptions, hide_subscription, unhide_subscription
 from loans import get_loans, get_loan_detail, optimize, create_loan, update_loan, delete_loan
 from portfolio import (get_investments, get_net_worth_page, create_manual_account,
                        update_manual_account, delete_manual_account)
@@ -640,3 +642,43 @@ def loan_optimize(loan_id: int, extra: float = 0, lump: float = 0):
     if data is None:
         raise HTTPException(status_code=404, detail="Loan not found")
     return data
+
+
+# ------------------------------------------- subscriptions / health score
+
+class HideBody(BaseModel):
+    merchant: str
+
+
+@app.get("/subscriptions")
+def subscriptions():
+    with engine.connect() as conn:
+        return get_subscriptions(conn)
+
+
+@app.post("/subscriptions/hide")
+def hide_sub(body: HideBody):
+    try:
+        with engine.connect() as conn:
+            error = hide_subscription(conn, body.merchant)
+    except Exception as exc:
+        print("hide subscription failed:", exc)
+        error = "Couldn't save. Has backend/db/migration_stage7.sql been run in MySQL?"
+    return {"status": "error", "message": error} if error else {"status": "success", "message": "Hidden."}
+
+
+@app.delete("/subscriptions/hide")
+def unhide_sub(merchant: str):
+    try:
+        with engine.connect() as conn:
+            unhide_subscription(conn, merchant)
+    except Exception as exc:
+        print("unhide subscription failed:", exc)
+        return {"status": "error", "message": "Couldn't save. Has backend/db/migration_stage7.sql been run in MySQL?"}
+    return {"status": "success", "message": "Shown again."}
+
+
+@app.get("/health")
+def health():
+    with engine.connect() as conn:
+        return get_health(conn, record=True)

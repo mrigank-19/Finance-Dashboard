@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import { API_BASE, inr, shortDate, daysLabel } from "./api";
 import StaleNotice from "./StaleNotice";
+import Subscriptions from "./Subscriptions";
 
 function SeriesRow({ s, stale }) {
   const due = s.status === "active" && s.days_until < 0;
@@ -42,6 +43,7 @@ function Recurring() {
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
   const [message, setMessage] = useState("");
+  const [tab, setTab] = useState("all");
 
   const load = () => {
     fetch(`${API_BASE}/recurring`)
@@ -87,10 +89,17 @@ function Recurring() {
         <button className="btn" onClick={handleFlag}>Mark in ledger</button>
       </div>
 
-      <StaleNotice dataThrough={data.data_through} staleDays={data.stale_days} />
-      {message && <div className="notice">{message}</div>}
+      <div className="seg" style={{ alignSelf: "flex-start" }}>
+        <button className={tab === "all" ? "on" : ""} onClick={() => setTab("all")}>All recurring</button>
+        <button className={tab === "subs" ? "on" : ""} onClick={() => setTab("subs")}>Subscription audit</button>
+      </div>
 
-      {data.series.length === 0 ? (
+      <StaleNotice dataThrough={data.data_through} staleDays={data.stale_days} />
+      {message && tab === "all" && <div className="notice">{message}</div>}
+
+      {tab === "subs" ? (
+        <Subscriptions />
+      ) : data.series.length === 0 ? (
         <div className="card empty">
           <h3>No recurring payments found yet</h3>
           <p>A payment shows up here once it has repeated at least 3 times at a regular interval. Import a few months of statements to get started.</p>

@@ -368,3 +368,31 @@ tr.pick.on td { background: var(--accent-soft); }
   .txns.compact th, .txns.compact td { padding-left: 4px; padding-right: 4px; font-size: 13px; }
   .txns.compact th { letter-spacing: 0; }
 }
+
+/* ---------- stage 7: health score, subscriptions ---------- */
+.health-card { display: flex; align-items: center; gap: 22px; color: inherit; transition: border-color .15s; }
+.health-card:hover { border-color: var(--accent); }
+.health-card-body { flex: 1; min-width: 0; }
+.score-ring { flex: none; }
+.mini-factors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 18px; margin-top: 8px; }
+.mini-factors > div { display: flex; flex-direction: column; gap: 4px; }
+.health-hero { display: flex; align-items: center; gap: 26px; }
+.health-hero-text { flex: 1; min-width: 0; }
+.health-hero .band { font-size: 26px; font-weight: 750; margin-bottom: 4px; }
+.factors { display: flex; flex-direction: column; gap: 18px; margin-top: 4px; }
+.factor { display: flex; flex-direction: column; gap: 6px; }
+.factor-head { display: flex; justify-content: space-between; align-items: baseline; }
+.factor-tip { color: var(--accent); font-weight: 550; }
+.fund-scale { position: relative; display: flex; justify-content: space-between; margin-top: 6px; height: 16px; }
+.fund-scale span:nth-child(2) { position: absolute; transform: translateX(-50%); }
+.how { padding-left: 18px; display: flex; flex-direction: column; gap: 6px; }
+.sub-row.dormant .title, .sub-row.dormant .amt { opacity: .6; }
+.sub-row .main { white-space: normal; }
+.sub-row .link-btn { margin-top: 4px; }
+@media (max-width: 700px) {
+  .health-card { gap: 14px; }
+  .health-hero { flex-direction: column; align-items: flex-start; }
+  .mini-factors { grid-template-columns: 1fr 1fr; }
+}
+.sub-row .title { white-space: normal; }
+@media (max-width: 860px) { .page-head { padding-right: 52px; } }

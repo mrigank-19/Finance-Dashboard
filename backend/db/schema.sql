@@ -104,3 +104,16 @@ create table loans (
     emi_merchant varchar(100) null,
     created_at timestamp default current_timestamp
 );
+
+create table subscription_ignores (
+    merchant varchar(100) primary key
+);
+
+create table health_history (
+    snapshot_month date primary key,
+    score int not null,
+    savings_pts decimal(4,1) null,
+    dti_pts decimal(4,1) null,
+    fund_pts decimal(4,1) null,
+    budget_pts decimal(4,1) null
+);

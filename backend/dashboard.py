@@ -113,6 +113,13 @@ def snapshot_net_worth(conn):
         """), params)
     conn.commit()
 
+    # this month's health score for the trend (skipped quietly until migration_stage7.sql is run)
+    try:
+        from health import record_health
+        record_health(conn)
+    except Exception as exc:
+        print("health snapshot skipped:", exc)
+
     # amount invested (for the Investments chart); skipped quietly until migration_stage5.sql is run
     try:
         conn.execute(text("UPDATE net_worth_history SET invested = :invested WHERE snapshot_date = :d"),
@@ -317,10 +324,18 @@ def get_dashboard(conn, month_start=None):
         print("budgets summary skipped:", exc)
         budget_summary = None
 
+    try:
+        from health import dashboard_summary as health_summary
+        health = health_summary(conn)
+    except Exception as exc:
+        print("health summary skipped:", exc)
+        health = None
+
     return {
         "month": month_start.strftime("%Y-%m"),
         "month_label": f"{calendar.month_name[month_start.month]} {month_start.year}",
         "budgets": budget_summary,
+        "health": health,
         "has_prev": first is not None and month_start > date(first.year, first.month, 1),
         "has_next": latest is not None and month_start < date(latest.year, latest.month, 1),
         "has_data": spent > 0 or income > 0,
