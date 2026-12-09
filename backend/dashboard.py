@@ -293,9 +293,17 @@ def get_dashboard(conn, month_start=None):
         if s["days_until"] <= 30
     ][:5]
 
+    try:
+        from budgets import dashboard_summary   # local import: budgets imports this module
+        budget_summary = dashboard_summary(conn, month_start)
+    except Exception as exc:   # e.g. migration_stage4.sql not run yet; Overview must still load
+        print("budgets summary skipped:", exc)
+        budget_summary = None
+
     return {
         "month": month_start.strftime("%Y-%m"),
         "month_label": f"{calendar.month_name[month_start.month]} {month_start.year}",
+        "budgets": budget_summary,
         "has_prev": first is not None and month_start > date(first.year, first.month, 1),
         "has_next": latest is not None and month_start < date(latest.year, latest.month, 1),
         "has_data": spent > 0 or income > 0,

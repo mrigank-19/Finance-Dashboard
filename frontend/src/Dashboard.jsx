@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { API_BASE, inr, inrExact, shortDate, shiftMonth, daysLabel, displayName, pctLabel } from "./api";
 import StaleNotice from "./StaleNotice";
+import ProgressBar from "./ProgressBar";
 
 const COLORS = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "var(--c6)"];
 
@@ -209,6 +210,7 @@ function Dashboard() {
               </div>
             </div>
 
+            <div className="stack">
             <div className="card">
               <div className="card-title">Top categories</div>
               {data.top_categories.length === 0 ? (
@@ -224,6 +226,40 @@ function Dashboard() {
                       <div className="bar"><i style={{ width: `${c.pct}%`, background: COLORS[i % COLORS.length] }} /></div>
                     </div>
                   ))}
+                </div>
+              )}
+            </div>
+
+              {data.budgets && (
+                <div className="card">
+                  <div className="card-title">
+                    <span>Budgets</span>
+                    <Link to="/budgets">Manage</Link>
+                  </div>
+                  <div className="bud-head" style={{ marginBottom: 8 }}>
+                    <span className="num">
+                      <b>{inr(data.budgets.spent)}</b> <span className="muted">of {inr(data.budgets.budgeted)}</span>
+                    </span>
+                    {data.budgets.over_count > 0 ? (
+                      <span className="pill bad">{data.budgets.over_count} over</span>
+                    ) : data.budgets.warn_count > 0 ? (
+                      <span className="pill warn">{data.budgets.warn_count} close</span>
+                    ) : (
+                      <span className="pill good">On track</span>
+                    )}
+                  </div>
+                  <ProgressBar pct={data.budgets.pct} status={data.budgets.status} />
+                  <div className="mini-buds">
+                    {data.budgets.top.map((t) => (
+                      <div key={t.category}>
+                        <div className="bar-head small">
+                          <span>{t.category}</span>
+                          <span className="num muted">{inr(t.spent)} / {inr(t.limit)}</span>
+                        </div>
+                        <ProgressBar pct={t.pct} status={t.status} small />
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>

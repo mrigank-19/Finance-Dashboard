@@ -47,7 +47,8 @@ create table budgets (
     category_id int,
     foreign key (category_id) references categories(category_id),
     month_year DATE,
-    budget_limit decimal (12,2)
+    budget_limit decimal (12,2),
+    rollover boolean not null default false
 );
 
 create table holdings(

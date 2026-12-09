@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 import { API_BASE, inrExact, shortDate, displayName } from "./api";
+import TransactionDetail from "./TransactionDetail";
+import Modal from "./Modal";
 
 const PAGE_SIZE = 50;
 
@@ -14,14 +16,6 @@ const emptyFilters = {
 };
 
 const todayIso = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD in local time
-
-function Modal({ onClose, children }) {
-  return (
-    <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="modal">{children}</div>
-    </div>
-  );
-}
 
 function Transactions() {
   const [transactions, setTransactions] = useState([]);
@@ -41,6 +35,17 @@ function Transactions() {
 
   // split dialog
   const [splitting, setSplitting] = useState(null);
+
+  // detail panel
+  const [selectedId, setSelectedId] = useState(null);
+
+  // short confirmation after a save (e.g. "5 similar transactions categorised too")
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    if (!notice) return;
+    const t = setTimeout(() => setNotice(""), 6000);
+    return () => clearTimeout(t);
+  }, [notice]);
 
   const reload = () => setReloadKey((k) => k + 1);
 
@@ -147,6 +152,7 @@ function Transactions() {
       .then((data) => {
         if (data.status === "success") {
           setForm(null);
+          if (data.also_categorised > 0) setNotice(data.message);
           reload();
         } else {
           setFormError(data.message || "Could not save.");
@@ -212,6 +218,8 @@ function Transactions() {
   };
 
   const shown = transactions.slice(0, visible);
+  // the panel reads the live row, so it shows fresh values after an edit; it hides while a dialog is open
+  const selected = selectedId === null ? null : transactions.find((t) => t.transaction_id === selectedId);
 
   return (
     <div className="stack">
@@ -219,6 +227,8 @@ function Transactions() {
         <h1>Transactions</h1>
         <button className="btn btn-primary" onClick={openAdd}>+ Add</button>
       </div>
+
+      {notice && <div className="toast">{notice}</div>}
 
       <div className="toolbar" style={{ marginBottom: 0 }}>
         <input
@@ -296,12 +306,17 @@ function Transactions() {
                   <th>Category</th>
                   <th className="hide-sm">Account</th>
                   <th className="r">Amount</th>
-                  <th />
                 </tr>
               </thead>
               <tbody>
                 {shown.map((row) => (
-                  <tr key={row.transaction_id}>
+                  <tr
+                    key={row.transaction_id}
+                    className="clickable"
+                    tabIndex={0}
+                    onClick={() => setSelectedId(row.transaction_id)}
+                    onKeyDown={(e) => e.key === "Enter" && setSelectedId(row.transaction_id)}
+                  >
                     <td className="muted num" style={{ whiteSpace: "nowrap" }}>{shortDate(row.transaction_date)}</td>
                     <td className="desc">
                       <b>
@@ -315,14 +330,6 @@ function Transactions() {
                     <td className="hide-sm muted">{row.account_name}</td>
                     <td className={`r num ${row.txn_type === "credit" ? "pos" : ""}`} style={{ whiteSpace: "nowrap", fontWeight: 600 }}>
                       {row.txn_type === "credit" ? "+" : "−"}{inrExact(row.amount)}
-                    </td>
-                    <td className="actions">
-                      <button className="btn btn-ghost" onClick={() => openEdit(row)}>Edit</button>
-                      {row.parent_transaction_id ? (
-                        <button className="btn btn-ghost" onClick={() => handleUnsplit(row.parent_transaction_id)}>Unsplit</button>
-                      ) : (
-                        <button className="btn btn-ghost" onClick={() => openSplit(row)}>Split</button>
-                      )}
                     </td>
                   </tr>
                 ))}
@@ -339,6 +346,17 @@ function Transactions() {
             <button className="btn" onClick={() => setVisible(visible + PAGE_SIZE)}>Show more</button>
           )}
         </div>
+      )}
+
+      {selected && !form && !splitting && (
+        <TransactionDetail
+          key={selected.transaction_id}
+          row={selected}
+          onClose={() => setSelectedId(null)}
+          onEdit={openEdit}
+          onSplit={openSplit}
+          onUnsplit={handleUnsplit}
+        />
       )}
 
       {form && (

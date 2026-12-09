@@ -1,16 +1,17 @@
 from fastapi import FastAPI, UploadFile, File, Form, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from import_transactions import import_transactions
 from import_holdings import import_stock_holdings, import_mf_holdings
 import shutil
 import os
 from db import engine
-from sqlalchemy import text
+from sqlalchemy import text, bindparam
 from decimal import Decimal
 from datetime import datetime
 from recurring import get_recurring, apply_recurring, get_freshness
 from dashboard import get_dashboard, snapshot_net_worth
+from budgets import get_budget_overview, set_budget, remove_budget
 
 app = FastAPI()
 
@@ -228,6 +229,14 @@ def update_transaction(transaction_id: int, txn: TransactionUpdate):
 
     check_keyword_query = text("SELECT COUNT(*) FROM category_keywords WHERE merchant = :merchant")
 
+    uncategorised_query = text(
+        "SELECT transaction_id, description FROM transactions WHERE merchant IS NULL AND is_split = FALSE"
+    )
+    apply_rule_query = text(
+        "UPDATE transactions SET category_id = :category_id, merchant = :merchant "
+        "WHERE merchant IS NULL AND transaction_id IN :ids"
+    )
+
     insert_keyword_query = text("""
         INSERT INTO category_keywords (category_id, merchant)
         VALUES (:category_id, :merchant)
@@ -253,6 +262,7 @@ def update_transaction(transaction_id: int, txn: TransactionUpdate):
             },
         )
 
+        also_categorised = 0
         if txn.merchant:
             keyword_count = conn.execute(check_keyword_query, {"merchant": txn.merchant}).scalar()
             if keyword_count == 0:
@@ -260,10 +270,27 @@ def update_transaction(transaction_id: int, txn: TransactionUpdate):
                     insert_keyword_query,
                     {"category_id": txn.category_id, "merchant": txn.merchant},
                 )
+                # a brand-new rule: apply it right away to other uncategorised transactions
+                # (same matching as the importer: merchant text inside the bank description)
+                needle = txn.merchant.lower()
+                candidates = conn.execute(uncategorised_query).mappings().all()
+                matched = [
+                    r["transaction_id"] for r in candidates
+                    if r["transaction_id"] != transaction_id and needle in (r["description"] or "").lower()
+                ]
+                for i in range(0, len(matched), 500):
+                    conn.execute(
+                        apply_rule_query.bindparams(bindparam("ids", expanding=True)),
+                        {"category_id": txn.category_id, "merchant": txn.merchant, "ids": matched[i:i + 500]},
+                    )
+                also_categorised = len(matched)
 
         conn.commit()
 
-    return {"status": "success", "message": "Transaction updated."}
+    message = "Transaction updated."
+    if also_categorised:
+        message += f" {also_categorised} similar transaction{'s' if also_categorised != 1 else ''} categorised too."
+    return {"status": "success", "message": message, "also_categorised": also_categorised}
 
 
 @app.post("/transactions/{transaction_id}/split")
@@ -436,3 +463,55 @@ def detect_recurring_now():
     with engine.connect() as conn:
         series_count, flagged = apply_recurring(conn)
     return {"status": "success", "series": series_count, "flagged": flagged}
+
+
+# ------------------------------------------------------------------ budgets
+
+class BudgetSet(BaseModel):
+    amount: float = Field(gt=0)
+    rollover: bool = False
+    month: str | None = None   # budget applies from this month onward; default = latest month
+
+
+def _month_or_400(month):
+    if month is None:
+        return None
+    try:
+        return datetime.strptime(month, "%Y-%m").date()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="month must look like 2026-10")
+
+
+def _latest_month_start(conn):
+    latest = conn.execute(text("SELECT MAX(transaction_date) FROM transactions WHERE is_split = FALSE")).scalar()
+    base = datetime.fromisoformat(str(latest)[:10]).date() if latest else datetime.today().date()
+    return base.replace(day=1)
+
+
+@app.get("/budgets")
+def budgets_overview(month: str | None = None):
+    month_start = _month_or_400(month)
+    with engine.connect() as conn:
+        return get_budget_overview(conn, month_start)
+
+
+@app.put("/budgets/{category_id}")
+def put_budget(category_id: int, body: BudgetSet):
+    month_start = _month_or_400(body.month)
+    with engine.connect() as conn:
+        if month_start is None:
+            month_start = _latest_month_start(conn)
+        error = set_budget(conn, category_id, month_start, round(body.amount, 2), body.rollover)
+    if error:
+        return {"status": "error", "message": error}
+    return {"status": "success", "message": "Budget saved."}
+
+
+@app.delete("/budgets/{category_id}")
+def delete_budget(category_id: int, month: str | None = None):
+    month_start = _month_or_400(month)
+    with engine.connect() as conn:
+        if month_start is None:
+            month_start = _latest_month_start(conn)
+        remove_budget(conn, category_id, month_start)
+    return {"status": "success", "message": "Budget removed."}
