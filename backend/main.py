@@ -1,5 +1,6 @@
 from fastapi import FastAPI, UploadFile, File, Form
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 from import_transactions import import_transactions
 from import_holdings import import_stock_holdings, import_mf_holdings
 import shutil
@@ -8,6 +9,16 @@ from db import engine
 from sqlalchemy import text
 
 app = FastAPI()
+
+
+class TransactionCreate(BaseModel):
+    account_id: int
+    transaction_date: str
+    category_id: int
+    amount: float
+    description: str
+    txn_type: str
+    is_recurring: bool = False
 
 app.add_middleware(
     CORSMiddleware,
@@ -105,6 +116,70 @@ def get_import_history():
         result = conn.execute(text("""SELECT * FROM import_log ORDER BY imported_at DESC"""))
         rows = [dict(row._mapping) for row in result]
     return rows
+
+@app.get("/accounts")
+def get_accounts():
+    with engine.connect() as conn:
+        result = conn.execute(text("SELECT account_id, account_name FROM accounts"))
+        rows = [dict(row._mapping) for row in result]
+    return rows
+
+
+@app.get("/categories")
+def get_categories():
+    with engine.connect() as conn:
+        result = conn.execute(text("SELECT category_id, category_name FROM categories"))
+        rows = [dict(row._mapping) for row in result]
+    return rows
+
+
+@app.post("/transactions")
+def create_transaction(txn: TransactionCreate):
+    check_query = text("""
+        SELECT COUNT(*) FROM transactions
+        WHERE account_id = :account_id
+        AND transaction_date = :transaction_date
+        AND amount = :amount
+        AND description = :description
+    """)
+
+    insert_query = text("""
+        INSERT INTO transactions (account_id, transaction_date, category_id, amount, description, txn_type, merchant, is_recurring)
+        VALUES (:account_id, :transaction_date, :category_id, :amount, :description, :txn_type, :merchant, :is_recurring)
+    """)
+
+    with engine.connect() as conn:
+        result = conn.execute(
+            check_query,
+            {
+                "account_id": txn.account_id,
+                "transaction_date": txn.transaction_date,
+                "amount": txn.amount,
+                "description": txn.description,
+            },
+        )
+        count = result.scalar()
+
+        if count > 0:
+            return {"status": "duplicate", "message": "This transaction already exists."}
+
+        conn.execute(
+            insert_query,
+            {
+                "account_id": txn.account_id,
+                "transaction_date": txn.transaction_date,
+                "category_id": txn.category_id,
+                "amount": txn.amount,
+                "description": txn.description,
+                "txn_type": txn.txn_type,
+                "merchant": None,
+                "is_recurring": txn.is_recurring,
+            },
+        )
+        conn.commit()
+
+    return {"status": "success", "message": "Transaction added."}
+
 
 @app.get("/transactions")
 def get_transactions(
