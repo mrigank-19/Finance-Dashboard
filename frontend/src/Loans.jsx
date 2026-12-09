@@ -1,10 +1,11 @@
 import { useState, useEffect } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { API_BASE, inr, monthYear } from "./api";
 import LoanForm from "./LoanForm";
 import ProgressBar from "./ProgressBar";
+import Cards from "./Cards";
 
-function Loans() {
+function LoanList({ tabs }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
   const [form, setForm] = useState(null);
@@ -81,6 +82,7 @@ function Loans() {
         <h1>Loans</h1>
         <button className="btn btn-primary" onClick={() => setForm({})}>+ Add loan</button>
       </div>
+      {tabs}
 
       {totals.count > 0 && (
         <div className="grid-4 loan-stats">
@@ -146,6 +148,30 @@ function Loans() {
       {form && <LoanForm initial={form} onClose={() => setForm(null)} onSaved={done} onDeleted={done} />}
     </div>
   );
+}
+
+function Loans() {
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "cards" ? "cards" : "loans";
+  const pick = (t) => setParams(t === "loans" ? {} : { tab: t }, { replace: true });
+  const tabs = (
+    <div className="seg" style={{ alignSelf: "flex-start" }}>
+      <button className={tab === "loans" ? "on" : ""} onClick={() => pick("loans")}>Loans</button>
+      <button className={tab === "cards" ? "on" : ""} onClick={() => pick("cards")}>Credit cards</button>
+    </div>
+  );
+  if (tab === "cards") {
+    return (
+      <div className="stack">
+        <div className="page-head">
+          <h1>Loans</h1>
+        </div>
+        {tabs}
+        <Cards />
+      </div>
+    );
+  }
+  return <LoanList tabs={tabs} />;
 }
 
 export default Loans;

@@ -14,6 +14,9 @@ from dashboard import get_dashboard, snapshot_net_worth
 from budgets import get_budget_overview, set_budget, remove_budget
 from health import get_health
 from subscriptions import get_subscriptions, hide_subscription, unhide_subscription
+from goals import get_goals, create_goal, update_goal, add_to_goal, delete_goal
+from idle import get_idle, DEFAULT_MIN_IDLE, DEFAULT_DAYS, DEFAULT_BUFFER_MONTHS
+from cards import get_cards, payoff, create_card, update_card, delete_card
 from loans import get_loans, get_loan_detail, optimize, create_loan, update_loan, delete_loan
 from portfolio import (get_investments, get_net_worth_page, create_manual_account,
                        update_manual_account, delete_manual_account)
@@ -682,3 +685,121 @@ def unhide_sub(merchant: str):
 def health():
     with engine.connect() as conn:
         return get_health(conn, record=True)
+
+
+# ------------------------------------------- goals / idle cash / credit cards
+
+class GoalBody(BaseModel):
+    name: str
+    target_amount: float
+    target_date: str                  # 2027-12-31
+    account_id: int | None = None     # follow this account's balance, or leave empty to track by hand
+    saved: float = 0                  # already saved (only used when no account is linked)
+    annual_return: float = 0          # expected yearly growth, % (optional)
+
+
+class AddMoneyBody(BaseModel):
+    amount: float
+
+
+class CardBody(BaseModel):
+    name: str
+    balance: float
+    apr: float
+    min_payment: float
+
+
+GOAL_HINT = "Couldn't save. Has backend/db/migration_stage8.sql been run in MySQL?"
+
+
+@app.get("/goals")
+def goals_overview():
+    with engine.connect() as conn:
+        return get_goals(conn)
+
+
+@app.post("/goals")
+def add_goal(body: GoalBody):
+    try:
+        with engine.connect() as conn:
+            error = create_goal(conn, **body.model_dump())
+    except Exception as exc:
+        print("add goal failed:", exc)
+        error = GOAL_HINT
+    return {"status": "error", "message": error} if error else {"status": "success", "message": "Goal added."}
+
+
+@app.put("/goals/{goal_id}")
+def edit_goal(goal_id: int, body: GoalBody):
+    try:
+        with engine.connect() as conn:
+            error = update_goal(conn, goal_id, **body.model_dump())
+    except Exception as exc:
+        print("update goal failed:", exc)
+        error = GOAL_HINT
+    return {"status": "error", "message": error} if error else {"status": "success", "message": "Goal updated."}
+
+
+@app.post("/goals/{goal_id}/add")
+def goal_add_money(goal_id: int, body: AddMoneyBody):
+    try:
+        with engine.connect() as conn:
+            error = add_to_goal(conn, goal_id, body.amount)
+    except Exception as exc:
+        print("goal add failed:", exc)
+        error = GOAL_HINT
+    return {"status": "error", "message": error} if error else {"status": "success", "message": "Saved."}
+
+
+@app.delete("/goals/{goal_id}")
+def remove_goal(goal_id: int):
+    with engine.connect() as conn:
+        error = delete_goal(conn, goal_id)
+    return {"status": "error", "message": error} if error else {"status": "success", "message": "Goal removed."}
+
+
+@app.get("/idle")
+def idle_cash(min_idle: float = DEFAULT_MIN_IDLE, days: int = DEFAULT_DAYS, buffer_months: float = DEFAULT_BUFFER_MONTHS):
+    with engine.connect() as conn:
+        return get_idle(conn, min_idle, days, buffer_months)
+
+
+@app.get("/cards")
+def cards_overview():
+    with engine.connect() as conn:
+        return get_cards(conn)
+
+
+@app.get("/cards/payoff")
+def cards_payoff(extra: float | None = None):
+    with engine.connect() as conn:
+        return payoff(conn, extra)
+
+
+@app.post("/cards")
+def add_card(body: CardBody):
+    try:
+        with engine.connect() as conn:
+            error = create_card(conn, **body.model_dump())
+    except Exception as exc:
+        print("add card failed:", exc)
+        error = "Couldn't save. Has backend/db/migration_stage8.sql been run in MySQL?"
+    return {"status": "error", "message": error} if error else {"status": "success", "message": "Card added."}
+
+
+@app.put("/cards/{card_id}")
+def edit_card(card_id: int, body: CardBody):
+    try:
+        with engine.connect() as conn:
+            error = update_card(conn, card_id, **body.model_dump())
+    except Exception as exc:
+        print("update card failed:", exc)
+        error = "Couldn't save. Has backend/db/migration_stage8.sql been run in MySQL?"
+    return {"status": "error", "message": error} if error else {"status": "success", "message": "Card updated."}
+
+
+@app.delete("/cards/{card_id}")
+def remove_card(card_id: int):
+    with engine.connect() as conn:
+        error = delete_card(conn, card_id)
+    return {"status": "error", "message": error} if error else {"status": "success", "message": "Card removed."}

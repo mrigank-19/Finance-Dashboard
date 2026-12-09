@@ -136,7 +136,7 @@ function NetWorth() {
         <div className="big num">{inr(nw.total)}</div>
         <p className="small muted" style={{ marginTop: 6 }}>
           Cash and deposits {inr(nw.cash)} · Investments {inr(nw.investments)}
-          {nw.liabilities > 0 && <> · Loans −{inr(nw.liabilities)}</>}
+          {nw.liabilities > 0 && <> · Debt −{inr(nw.liabilities)}</>}
         </p>
 
         {data.history.length >= 2 ? (
@@ -214,7 +214,7 @@ function NetWorth() {
         <div className="card">
           <div className="card-title">
             <span>Loans <Link to="/loans" style={{ marginLeft: 8 }}>Details</Link></span>
-            <span className="num neg" style={{ textTransform: "none", letterSpacing: 0 }}>−{inr(nw.liabilities)}</span>
+            <span className="num neg" style={{ textTransform: "none", letterSpacing: 0 }}>−{inr(nw.loan_debt ?? nw.liabilities)}</span>
           </div>
           <div className="rows">
             {data.loans.map((l) => (
@@ -226,6 +226,15 @@ function NetWorth() {
                 <div className="amt num neg">−{inr(l.outstanding)}</div>
               </Link>
             ))}
+          </div>
+        </div>
+      )}
+
+      {nw.card_debt > 0 && (
+        <div className="card">
+          <div className="card-title">
+            <span>Credit cards <Link to="/loans?tab=cards" style={{ marginLeft: 8 }}>Details</Link></span>
+            <span className="num neg" style={{ textTransform: "none", letterSpacing: 0 }}>−{inr(nw.card_debt)}</span>
           </div>
         </div>
       )}

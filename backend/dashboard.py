@@ -75,14 +75,25 @@ def get_accounts_and_net_worth(conn):
     # what you still owe on loans (Stage 6); 0 until migration_stage6.sql has been run
     try:
         from loans import total_outstanding
-        liabilities = total_outstanding(conn)
+        loan_debt = total_outstanding(conn)
     except Exception as exc:
         print("loans skipped:", exc)
-        liabilities = 0.0
+        loan_debt = 0.0
+
+    # what you owe on credit cards (Stage 8); 0 until migration_stage8.sql has been run
+    try:
+        from cards import total_card_debt
+        card_debt = total_card_debt(conn)
+    except Exception as exc:
+        print("cards skipped:", exc)
+        card_debt = 0.0
+    liabilities = loan_debt + card_debt
 
     net_worth = {
         "total": round(cash + investments - liabilities, 2),
         "liabilities": round(liabilities, 2),
+        "loan_debt": round(loan_debt, 2),
+        "card_debt": round(card_debt, 2),
         "cash": round(cash, 2),
         "investments": round(investments, 2),
         "invested": round(invested, 2),
@@ -331,11 +342,27 @@ def get_dashboard(conn, month_start=None):
         print("health summary skipped:", exc)
         health = None
 
+    try:
+        from goals import dashboard_summary as goals_summary
+        goals = goals_summary(conn)
+    except Exception as exc:
+        print("goals summary skipped:", exc)
+        goals = None
+
+    try:
+        from idle import dashboard_summary as idle_summary
+        idle = idle_summary(conn)
+    except Exception as exc:
+        print("idle cash skipped:", exc)
+        idle = None
+
     return {
         "month": month_start.strftime("%Y-%m"),
         "month_label": f"{calendar.month_name[month_start.month]} {month_start.year}",
         "budgets": budget_summary,
         "health": health,
+        "goals": goals,
+        "idle": idle,
         "has_prev": first is not None and month_start > date(first.year, first.month, 1),
         "has_next": latest is not None and month_start < date(latest.year, latest.month, 1),
         "has_data": spent > 0 or income > 0,
