@@ -7,6 +7,7 @@ import shutil
 import os
 from db import engine
 from sqlalchemy import text
+from decimal import Decimal
 
 app = FastAPI()
 
@@ -30,6 +31,15 @@ class TransactionUpdate(BaseModel):
     merchant: str | None = None
     txn_type: str
     is_recurring: bool = False
+
+
+class SplitPart(BaseModel):
+    category_id: int
+    amount: float
+
+
+class TransactionSplit(BaseModel):
+    parts: list[SplitPart]
 
 app.add_middleware(
     CORSMiddleware,
@@ -249,6 +259,83 @@ def update_transaction(transaction_id: int, txn: TransactionUpdate):
     return {"status": "success", "message": "Transaction updated."}
 
 
+@app.post("/transactions/{transaction_id}/split")
+def split_transaction(transaction_id: int, body: TransactionSplit):
+    if len(body.parts) < 2:
+        return {"status": "error", "message": "A split needs at least 2 parts."}
+
+    cents = Decimal("0.01")
+    amounts = [Decimal(str(p.amount)).quantize(cents) for p in body.parts]
+    if any(a <= 0 for a in amounts):
+        return {"status": "error", "message": "Every part must be greater than 0."}
+
+    select_query = text("""
+        SELECT account_id, transaction_date, amount, description, merchant,
+               txn_type, parent_transaction_id, is_split
+        FROM transactions WHERE transaction_id = :transaction_id
+    """)
+    insert_query = text("""
+        INSERT INTO transactions
+            (account_id, transaction_date, category_id, amount, description,
+             merchant, txn_type, is_recurring, parent_transaction_id)
+        VALUES
+            (:account_id, :transaction_date, :category_id, :amount, :description,
+             :merchant, :txn_type, FALSE, :parent_id)
+    """)
+    mark_query = text("UPDATE transactions SET is_split = TRUE WHERE transaction_id = :transaction_id")
+
+    with engine.connect() as conn:
+        parent = conn.execute(select_query, {"transaction_id": transaction_id}).mappings().first()
+
+        if parent is None:
+            return {"status": "not_found", "message": "Transaction not found."}
+        if parent["is_split"] or parent["parent_transaction_id"] is not None:
+            return {"status": "error", "message": "This transaction is already split (or is a split part)."}
+
+        parent_amount = Decimal(parent["amount"]).quantize(cents)
+        total = sum(amounts)
+        if total != parent_amount:
+            return {
+                "status": "error",
+                "message": f"Parts add up to {total}, but the transaction is {parent_amount}.",
+            }
+
+        for part, amount in zip(body.parts, amounts):
+            conn.execute(insert_query, {
+                "account_id": parent["account_id"],
+                "transaction_date": parent["transaction_date"],
+                "category_id": part.category_id,
+                "amount": amount,
+                "description": parent["description"],
+                "merchant": parent["merchant"],
+                "txn_type": parent["txn_type"],
+                "parent_id": transaction_id,
+            })
+        conn.execute(mark_query, {"transaction_id": transaction_id})
+        conn.commit()
+
+    return {"status": "success", "message": "Transaction split."}
+
+
+@app.post("/transactions/{transaction_id}/unsplit")
+def unsplit_transaction(transaction_id: int):
+    """transaction_id is the ORIGINAL (parent) transaction."""
+    check_query = text("SELECT is_split FROM transactions WHERE transaction_id = :transaction_id")
+    delete_query = text("DELETE FROM transactions WHERE parent_transaction_id = :transaction_id")
+    restore_query = text("UPDATE transactions SET is_split = FALSE WHERE transaction_id = :transaction_id")
+
+    with engine.connect() as conn:
+        row = conn.execute(check_query, {"transaction_id": transaction_id}).mappings().first()
+        if row is None or not row["is_split"]:
+            return {"status": "error", "message": "This transaction is not split."}
+
+        conn.execute(delete_query, {"transaction_id": transaction_id})
+        conn.execute(restore_query, {"transaction_id": transaction_id})
+        conn.commit()
+
+    return {"status": "success", "message": "Split undone."}
+
+
 @app.get("/transactions")
 def get_transactions(
     start_date: str | None = None,
@@ -258,7 +345,8 @@ def get_transactions(
     min_amount: float | None = None,
     max_amount: float | None = None,
 ):
-    conditions = []
+    # split originals are hidden; their child parts are shown instead
+    conditions = ["t.is_split = FALSE"]
     params = {}
 
     if start_date is not None:

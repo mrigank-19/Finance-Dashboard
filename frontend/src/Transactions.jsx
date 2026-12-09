@@ -30,6 +30,7 @@ function Transactions() {
   const [addStatus, setAddStatus] = useState("");
 
   const [editingTransaction, setEditingTransaction] = useState(null);
+  const [splitting, setSplitting] = useState(null);
 
   const fetchTransactions = (activeFilters) => {
     const params = new URLSearchParams();
@@ -157,6 +158,89 @@ function Transactions() {
       .then((data) => {
         if (data.status === "success") {
           setEditingTransaction(null);
+          fetchTransactions(filters);
+        } else {
+          alert(data.message);
+        }
+      });
+  };
+
+  const handleSplitClick = (row) => {
+    setEditingTransaction(null);
+    setSplitting({
+      transaction_id: row.transaction_id,
+      description: row.description,
+      amount: Number(row.amount),
+      parts: [
+        { category_id: "", amount: "" },
+        { category_id: "", amount: "" },
+      ],
+    });
+  };
+
+  const handleSplitPartChange = (index, field, value) => {
+    const parts = splitting.parts.map((p, i) =>
+      i === index ? { ...p, [field]: value } : p
+    );
+    setSplitting({ ...splitting, parts });
+  };
+
+  const handleAddSplitPart = () => {
+    setSplitting({
+      ...splitting,
+      parts: [...splitting.parts, { category_id: "", amount: "" }],
+    });
+  };
+
+  const handleRemoveSplitPart = (index) => {
+    setSplitting({
+      ...splitting,
+      parts: splitting.parts.filter((_, i) => i !== index),
+    });
+  };
+
+  const splitTotal = splitting
+    ? splitting.parts.reduce((sum, p) => sum + (Number(p.amount) || 0), 0)
+    : 0;
+  const splitRemaining = splitting
+    ? Math.round((splitting.amount - splitTotal) * 100) / 100
+    : 0;
+  const splitReady =
+    splitting &&
+    splitting.parts.length >= 2 &&
+    splitRemaining === 0 &&
+    splitting.parts.every((p) => p.category_id !== "" && Number(p.amount) > 0);
+
+  const handleSaveSplit = () => {
+    fetch(`${API_BASE}/transactions/${splitting.transaction_id}/split`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        parts: splitting.parts.map((p) => ({
+          category_id: Number(p.category_id),
+          amount: Number(p.amount),
+        })),
+      }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.status === "success") {
+          setSplitting(null);
+          fetchTransactions(filters);
+        } else {
+          alert(data.message);
+        }
+      });
+  };
+
+  const handleUnsplit = (parentId) => {
+    if (!window.confirm("Undo this split and restore the original transaction?")) {
+      return;
+    }
+    fetch(`${API_BASE}/transactions/${parentId}/unsplit`, { method: "POST" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.status === "success") {
           fetchTransactions(filters);
         } else {
           alert(data.message);
@@ -322,6 +406,44 @@ function Transactions() {
         {addStatus && <p>{addStatus}</p>}
       </div>
 
+      {splitting && (
+        <div style={{ marginBottom: "16px", border: "1px solid #ccc", padding: "10px" }}>
+          <h3>
+            Split #{splitting.transaction_id}: {splitting.description} (total {splitting.amount})
+          </h3>
+          {splitting.parts.map((part, index) => (
+            <div key={index} style={{ marginBottom: "6px" }}>
+              <select
+                value={part.category_id}
+                onChange={(e) => handleSplitPartChange(index, "category_id", e.target.value)}
+              >
+                <option value="">Select category</option>
+                {categories.map((cat) => (
+                  <option key={cat.category_id} value={cat.category_id}>
+                    {cat.category_name}
+                  </option>
+                ))}
+              </select>{" "}
+              <input
+                type="number"
+                placeholder="Amount"
+                value={part.amount}
+                onChange={(e) => handleSplitPartChange(index, "amount", e.target.value)}
+              />{" "}
+              {splitting.parts.length > 2 && (
+                <button onClick={() => handleRemoveSplitPart(index)}>Remove</button>
+              )}
+            </div>
+          ))}
+          <p>Remaining: {splitRemaining}</p>
+          <button onClick={handleAddSplitPart}>Add part</button>{" "}
+          <button onClick={handleSaveSplit} disabled={!splitReady}>
+            Save split
+          </button>{" "}
+          <button onClick={() => setSplitting(null)}>Cancel</button>
+        </div>
+      )}
+
       <table border="1" cellPadding="6">
         <thead>
           <tr>
@@ -408,7 +530,10 @@ function Transactions() {
               </tr>
             ) : (
               <tr key={row.transaction_id}>
-                <td>{row.transaction_id}</td>
+                <td>
+                  {row.transaction_id}
+                  {row.parent_transaction_id && ` (split of #${row.parent_transaction_id})`}
+                </td>
                 <td>{row.account_name}</td>
                 <td>{row.transaction_date}</td>
                 <td>{row.category_name}</td>
@@ -416,7 +541,14 @@ function Transactions() {
                 <td>{row.amount}</td>
                 <td>{row.txn_type}</td>
                 <td>
-                  <button onClick={() => handleEditClick(row)}>Edit</button>
+                  <button onClick={() => handleEditClick(row)}>Edit</button>{" "}
+                  {row.parent_transaction_id ? (
+                    <button onClick={() => handleUnsplit(row.parent_transaction_id)}>
+                      Unsplit
+                    </button>
+                  ) : (
+                    <button onClick={() => handleSplitClick(row)}>Split</button>
+                  )}
                 </td>
               </tr>
             )

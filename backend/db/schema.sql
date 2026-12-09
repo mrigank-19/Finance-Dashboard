@@ -36,7 +36,10 @@ create table transactions (
     description varchar(100),
     merchant varchar(50),
     txn_type ENUM('debit' , 'credit'),
-    is_recurring boolean
+    is_recurring boolean,
+    parent_transaction_id int null,
+    FOREIGN KEY (parent_transaction_id) REFERENCES transactions(transaction_id),
+    is_split boolean default false
 );
 
 create table budgets (
