@@ -1,7 +1,120 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { API_BASE, inr, shiftMonth } from "./api";
 import Modal from "./Modal";
 import ProgressBar from "./ProgressBar";
+import CountUp from "./CountUp.jsx";
+import BudgetWhatIf from "./BudgetWhatIf.jsx";
+import { celebrate } from "./motion";
+
+import Loading from "./Loading.jsx";
+// Zero-based planning: give every rupee of income a job (a budget or a savings target).
+function PlanCard({ plan, onChanged }) {
+  const [dialog, setDialog] = useState(null);
+  const [message, setMessage] = useState("");
+
+  const save = (mode, income, savings) =>
+    fetch(`${API_BASE}/budget-plan`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode, expected_income: income, savings_target: savings }),
+    })
+      .then((res) => res.json())
+      .then((json) => {
+        if (json.status === "success") {
+          setMessage("");
+          setDialog(null);
+          onChanged();
+        } else if (dialog) {
+          setDialog({ ...dialog, error: json.message });
+        } else {
+          setMessage(json.message);
+        }
+      })
+      .catch(() => setMessage("Could not reach the backend."));
+
+  const zero = plan.mode === "zero_based";
+  const income = plan.income || 0;
+  const left = plan.left;
+  const assignedPct = income > 0 ? Math.min(100, (plan.assigned / income) * 100) : 0;
+  const savingsPct = income > 0 ? Math.min(100 - assignedPct, (plan.savings_target / income) * 100) : 0;
+
+  return (
+    <div className="card plan">
+      <div className="card-title">
+        <span>Budget style</span>
+        <span className="seg">
+          <button className={!zero ? "on" : ""} onClick={() => zero && save("flexible", plan.typed_income, plan.savings_target)}>Flexible</button>
+          <button className={zero ? "on" : ""} onClick={() => !zero && save("zero_based", plan.typed_income, plan.savings_target)}>Zero-based</button>
+        </span>
+      </div>
+      {message && <p className="neg small" style={{ fontWeight: 600, marginBottom: 8 }}>{message}</p>}
+      {!zero ? (
+        <p className="small muted">
+          Flexible: set limits only where you want them. Zero-based: give every rupee of income a job.
+        </p>
+      ) : plan.income === null ? (
+        <p className="small muted">We need your income to plan every rupee. Type a monthly figure below, or import a month with your salary in it.</p>
+      ) : (
+        <>
+          <div className={`big num plan-left ${plan.state === "over" ? "neg" : ""}`} data-state={plan.state} data-testid="plan-left">
+            {plan.state === "balanced" ? (
+              <span className="plan-done"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 7" /></svg>Every rupee has a job</span>
+            ) : (
+              <CountUp value={Math.abs(left)} />
+            )}
+          </div>
+          <p className="small muted" style={{ marginTop: 4 }}>
+            {plan.state === "left" && "still to give a job, out of your income"}
+            {plan.state === "over" && "more than your income. Lower a budget or your savings target."}
+            {plan.state === "balanced" && `${inr(plan.income)} income is fully planned.`}
+          </p>
+          <div className="plan-bar" aria-hidden="true">
+            <i className="a" style={{ width: `${assignedPct}%` }} />
+            <i className="s" style={{ width: `${savingsPct}%` }} />
+          </div>
+          <div className="plan-rows">
+            <div><span>Income {plan.income_source === "typed" ? "(typed)" : plan.income_source === "average" ? "(your average)" : "(this month)"}</span><b className="num">{inr(plan.income)}</b></div>
+            <div><span>In budgets</span><b className="num">{inr(plan.assigned)}</b></div>
+            <div><span>Saving target</span><b className="num">{inr(plan.savings_target)}</b></div>
+          </div>
+        </>
+      )}
+      {zero && (
+        <div className="btn-row">
+          <button className="btn" onClick={() => setDialog({ income: plan.typed_income ?? "", savings: plan.savings_target || "", error: "" })}>Edit income and savings</button>
+          {plan.state === "left" && left > 0 && (
+            <button className="btn btn-primary" onClick={() => save("zero_based", plan.typed_income, plan.savings_target + left)}>
+              Put the rest ({inr(left)}) in savings
+            </button>
+          )}
+        </div>
+      )}
+      {dialog && (
+        <Modal onClose={() => setDialog(null)}>
+          <h2>Income and savings</h2>
+          <div className="stack" style={{ gap: 12, marginTop: 14 }}>
+            <label className="field">
+              <span>Monthly income (₹)</span>
+              <input className="input" type="number" min="0" step="1000" autoFocus value={dialog.income} placeholder={plan.income_source === "average" ? `Your average is ${inr(plan.income)}` : ""}
+                     onChange={(e) => setDialog({ ...dialog, income: e.target.value })} />
+            </label>
+            <p className="small muted" style={{ marginTop: -4 }}>Leave it empty to use the average of your last few months.</p>
+            <label className="field">
+              <span>Saving target a month (₹)</span>
+              <input className="input" type="number" min="0" step="500" value={dialog.savings} onChange={(e) => setDialog({ ...dialog, savings: e.target.value })} />
+            </label>
+          </div>
+          {dialog.error && <p className="neg" style={{ marginTop: 12, fontWeight: 600 }}>{dialog.error}</p>}
+          <div className="btn-row">
+            <button className="btn" onClick={() => setDialog(null)}>Cancel</button>
+            <button className="btn btn-primary" onClick={() => save("zero_based", dialog.income === "" ? null : Number(dialog.income), Number(dialog.savings) || 0)}>Save</button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
 
 // Budget vs spend for the last few months: bar = spent, line = budget
 function HistoryChart({ history, current }) {
@@ -23,11 +136,11 @@ function HistoryChart({ history, current }) {
           const cx = slot * i + slot / 2;
           const over = h.spent > h.budgeted;
           return (
-            <g key={h.month} opacity={h.month === current ? 1 : 0.85}>
+            <g key={h.month} opacity={h.month === current ? 1 : 0.85} style={{ "--i": i }}>
               <title>{`${h.label}: ${inr(h.spent)} spent of ${inr(h.budgeted)}`}</title>
               {h.budgeted > 0 && (
                 <>
-                  <rect x={cx - barW / 2} y={y(h.spent)} width={barW} height={Math.max(2, H - y(h.spent))} rx="6"
+                  <rect className="grow" x={cx - barW / 2} y={y(h.spent)} width={barW} height={Math.max(2, H - y(h.spent))} rx="6"
                         fill={over ? "var(--neg)" : "var(--pos)"} />
                   <line x1={cx - barW / 2 - 8} x2={cx + barW / 2 + 8} y1={y(h.budgeted)} y2={y(h.budgeted)}
                         stroke="var(--text)" strokeWidth="2" strokeDasharray="4 3" />
@@ -50,7 +163,7 @@ function HistoryChart({ history, current }) {
   );
 }
 
-function Budgets() {
+function BudgetMonth({ tabs }) {
   const [month, setMonth] = useState(null); // null = backend picks the latest month
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
@@ -80,6 +193,15 @@ function Budgets() {
 
   const reload = () => setReloadKey((k) => k + 1);
 
+  // a little celebration the moment a zero-based plan becomes fully assigned
+  const lastState = useRef(null);
+  useEffect(() => {
+    if (!data) return;
+    const state = data.plan && data.plan.mode === "zero_based" ? data.plan.state : "none";
+    if (lastState.current !== null && (lastState.current === "left" || lastState.current === "over") && state === "balanced") celebrate();
+    lastState.current = state;
+  }, [data]);
+
   if (error) {
     return (
       <div className="card empty">
@@ -88,7 +210,7 @@ function Budgets() {
       </div>
     );
   }
-  if (!data) return <p className="muted">Loading…</p>;
+  if (!data) return <Loading label="Checking your budgets" />;
 
   const { summary, budgets, available } = data;
   const tick = data.partial ? (data.through_day / data.days_in_month) * 100 : null;
@@ -185,6 +307,10 @@ function Budgets() {
         </div>
       </div>
 
+      {tabs}
+
+      {data.plan && <PlanCard plan={data.plan} onChanged={reload} />}
+
       {summary ? (
         <div className="card">
           <div className="card-title" style={{ marginBottom: 6 }}>
@@ -194,7 +320,7 @@ function Budgets() {
               {summary.warn_count > 0 && <span className="pill warn">{summary.warn_count} close to limit</span>}
             </span>
           </div>
-          <div className={`big num ${summary.remaining < 0 ? "neg" : ""}`}>{inr(Math.abs(summary.remaining))}</div>
+          <div className={`big num ${summary.remaining < 0 ? "neg" : ""}`}><CountUp value={Math.abs(summary.remaining)} /></div>
           <p className="small muted" style={{ margin: "6px 0 14px" }}>
             {inr(summary.spent)} spent of {inr(summary.budgeted)}
             {data.partial && data.days_left > 0 && ` · ${data.days_left} days left`}
@@ -345,6 +471,19 @@ function Budgets() {
       )}
     </div>
   );
+}
+
+function Budgets() {
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "whatif" ? "whatif" : "month";
+  const pick = (t) => setParams(t === "month" ? {} : { tab: t }, { replace: true });
+  const tabs = (
+    <div className="seg" style={{ alignSelf: "flex-start" }}>
+      <button className={tab === "month" ? "on" : ""} onClick={() => pick("month")}>This month</button>
+      <button className={tab === "whatif" ? "on" : ""} onClick={() => pick("whatif")}>What if</button>
+    </div>
+  );
+  return tab === "whatif" ? <BudgetWhatIf tabs={tabs} /> : <BudgetMonth tabs={tabs} />;
 }
 
 export default Budgets;

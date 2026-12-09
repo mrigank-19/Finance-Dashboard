@@ -65,11 +65,11 @@ function TrendChart({ points, showInvested = false }) {
           </linearGradient>
         </defs>
         <line x1="0" y1={H} x2={W} y2={H} stroke="var(--border)" />
-        <path d={area} fill={`url(#${gradient})`} />
+        <path className="fade-in" d={area} fill={`url(#${gradient})`} />
         {showInvested && (
           <path d={line((p) => p.invested)} fill="none" stroke="var(--muted)" strokeWidth="2" strokeDasharray="5 5" opacity="0.8" />
         )}
-        <path d={main} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        <path className="draw" pathLength="1" d={main} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
         {points.map((p, i) => (points.length <= 40 ? <circle key={p.date} cx={xs[i]} cy={y(p.value)} r="3.5" fill="var(--accent)" /> : null))}
         {active && (
           <>

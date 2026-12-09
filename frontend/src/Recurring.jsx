@@ -3,6 +3,8 @@ import { API_BASE, inr, shortDate, daysLabel } from "./api";
 import StaleNotice from "./StaleNotice";
 import Subscriptions from "./Subscriptions";
 
+import Loading from "./Loading.jsx";
+import CountUp from "./CountUp.jsx";
 function SeriesRow({ s, stale }) {
   const due = s.status === "active" && s.days_until < 0;
   return (
@@ -74,7 +76,7 @@ function Recurring() {
       </div>
     );
   }
-  if (!data) return <p className="muted">Loading…</p>;
+  if (!data) return <Loading label="Finding repeating payments" />;
 
   const stale = data.stale_days > 7;
   const active = data.series.filter((s) => s.status === "active");
@@ -108,7 +110,7 @@ function Recurring() {
         <>
           <div className="card">
             <div className="card-title">Fixed commitments</div>
-            <div className="big num">{inr(data.monthly_commitments)} <span className="muted small" style={{ fontWeight: 500, letterSpacing: 0 }}>/ month</span></div>
+            <div className="big num"><CountUp value={data.monthly_commitments} /> <span className="muted small" style={{ fontWeight: 500, letterSpacing: 0 }}>/ month</span></div>
             <p className="small muted" style={{ marginTop: 6 }}>
               {bills.length} active bills and subscriptions · {inr(data.monthly_commitments * 12)} a year
             </p>

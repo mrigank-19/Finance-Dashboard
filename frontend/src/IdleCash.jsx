@@ -2,6 +2,8 @@ import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
 import { API_BASE, inr, shortDate } from "./api";
 
+import Loading from "./Loading.jsx";
+import CountUp from "./CountUp.jsx";
 const DAY_CHOICES = [14, 30, 60, 90];
 const MIN_CHOICES = [10000, 25000, 50000, 100000];
 
@@ -35,7 +37,7 @@ function IdleCash() {
   }, [days, minIdle, buffer]);
 
   if (failed) return <div className="card empty"><h3>Couldn&apos;t check your accounts</h3><p>Make sure the backend is running, then refresh.</p></div>;
-  if (!res) return <p className="muted">Loading…</p>;
+  if (!res) return <Loading label="Looking for idle cash" />;
 
   const flagged = res.accounts.filter((a) => a.flagged);
   const rest = res.accounts.filter((a) => !a.flagged);
@@ -52,7 +54,7 @@ function IdleCash() {
           {flagged.length > 0 ? (
             <div className="card idle-hero">
               <div className="card-title">Money sitting idle</div>
-              <div className="big num">{inr(res.idle_total)}</div>
+              <div className="big num"><CountUp value={res.idle_total} /></div>
               <p style={{ marginTop: 8 }}>
                 has not been touched for {res.params.days}+ days. In a liquid fund (about {res.rates.liquid}% a year) instead of a savings account
                 ({res.rates.savings}%), it could earn about <b className="num pos">{inr(res.yearly_gain)}</b> more over a year.

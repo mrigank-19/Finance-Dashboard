@@ -5,6 +5,8 @@ import LoanForm from "./LoanForm";
 import ProgressBar from "./ProgressBar";
 import { BalanceChart, YearBars } from "./LoanChart";
 
+import Loading from "./Loading.jsx";
+import CountUp from "./CountUp.jsx";
 const TABS = [
   { key: "overview", label: "Overview" },
   { key: "faster", label: "Pay it off faster" },
@@ -44,7 +46,7 @@ function Optimizer({ loanId }) {
   }, [loanId, extra, lump]);
 
   if (failed) return <div className="card empty"><h3>Couldn&apos;t run the numbers</h3><p>Check that the backend is running.</p></div>;
-  if (!res) return <p className="muted">Loading…</p>;
+  if (!res) return <Loading label="Reading your loan" />;
   if (res.closed) return <div className="card empty"><h3>This loan is already paid off</h3></div>;
 
   const { current, optimized, saved, spare } = res;
@@ -96,7 +98,7 @@ function Optimizer({ loanId }) {
       <div className="grid-4 loan-stats">
         <div className="card save-card">
           <div className="card-title">Interest saved</div>
-          <div className={`big num ${saved.interest > 0 ? "pos" : ""}`}>{inr(saved.interest)}</div>
+          <div className={`big num ${saved.interest > 0 ? "pos" : ""}`}><CountUp value={saved.interest} /></div>
           {saved.pct > 0 && <p className="small muted">{saved.pct}% of the interest you still owe</p>}
         </div>
         <div className="card save-card">
@@ -294,7 +296,7 @@ function LoanDetail() {
   if (state === "missing") {
     return <div className="card empty"><h3>Loan not found</h3><p><Link to="/loans" style={{ color: "var(--accent)", fontWeight: 600 }}>Back to loans</Link></p></div>;
   }
-  if (state === "loading" || !data) return <p className="muted">Loading…</p>;
+  if (state === "loading" || !data) return <Loading label="Reading your loan" />;
 
   const { loan } = data;
   const tabs = loan.closed ? TABS.filter((t) => t.key !== "faster") : TABS;
@@ -315,7 +317,7 @@ function LoanDetail() {
 
       <div className="card">
         <div className="card-title">{loan.closed ? "Paid off" : "Still owed"}</div>
-        <div className="big num">{inr(loan.outstanding)}</div>
+        <div className="big num"><CountUp value={loan.outstanding} /></div>
         <p className="small muted" style={{ marginTop: 6 }}>
           {loan.closed
             ? `All ${loan.total_emis} EMIs done. Final EMI was ${fullDate(loan.end_date)}.`

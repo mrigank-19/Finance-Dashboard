@@ -1,9 +1,13 @@
 import { useState, useEffect, useMemo } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { API_BASE, inr, inrExact, fullDate, pctLabel } from "./api";
 import Donut from "./Donut";
 import TrendChart from "./TrendChart";
+import Sips from "./Sips.jsx";
 
+import Loading from "./Loading.jsx";
+import CountUp from "./CountUp.jsx";
+import Highlights from "./Highlights.jsx";
 const TYPE_COLORS = { stocks: "var(--c1)", mf: "var(--c3)" };
 const TABS = [
   { key: "all", label: "All" },
@@ -13,7 +17,7 @@ const TABS = [
 
 const sign = (n) => (n >= 0 ? "+" : "−");
 
-function Investments() {
+function Portfolio({ tabs }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
   const [tab, setTab] = useState("all");
@@ -48,7 +52,7 @@ function Investments() {
       </div>
     );
   }
-  if (!data) return <p className="muted">Loading…</p>;
+  if (!data) return <Loading label="Pricing your holdings" />;
 
   const { summary } = data;
   if (!summary) {
@@ -78,6 +82,7 @@ function Investments() {
         <h1>Investments</h1>
         {data.prices_as_of && <span className="small muted">Prices from your import on {fullDate(data.prices_as_of)}</span>}
       </div>
+      {tabs}
 
       {stalePrices && (
         <div className="notice warn">
@@ -94,7 +99,7 @@ function Investments() {
               {gain ? "▲" : "▼"} {summary.pnl_pct !== null ? pctLabel(Math.abs(summary.pnl_pct)) : ""}
             </span>
           </div>
-          <div className="big num">{inr(summary.value)}</div>
+          <div className="big num"><CountUp value={summary.value} /></div>
           <p className="small muted" style={{ marginTop: 6 }}>
             Invested {inr(summary.invested)} ·{" "}
             <span className={`num ${gain ? "pos" : "neg"}`}>
@@ -133,16 +138,7 @@ function Investments() {
         </div>
       </div>
 
-      {data.insights.length > 0 && (
-        <div className="insights">
-          {data.insights.map((insight) => (
-            <div className="insight" key={insight.text}>
-              <i className={`dot ${insight.tone}`} />
-              <span className="small">{insight.text}</span>
-            </div>
-          ))}
-        </div>
-      )}
+      <Highlights title="Highlights" items={data.insights} />
 
       <div className="card">
         <div className="card-title">Value over time</div>
@@ -210,6 +206,19 @@ function Investments() {
       </div>
     </div>
   );
+}
+
+function Investments() {
+  const [params, setParams] = useSearchParams();
+  const tab = params.get("tab") === "sips" ? "sips" : "portfolio";
+  const pick = (t) => setParams(t === "portfolio" ? {} : { tab: t }, { replace: true });
+  const tabs = (
+    <div className="seg" style={{ alignSelf: "flex-start" }}>
+      <button className={tab === "portfolio" ? "on" : ""} onClick={() => pick("portfolio")}>Portfolio</button>
+      <button className={tab === "sips" ? "on" : ""} onClick={() => pick("sips")}>SIPs</button>
+    </div>
+  );
+  return tab === "sips" ? <Sips tabs={tabs} /> : <Portfolio tabs={tabs} />;
 }
 
 export default Investments;

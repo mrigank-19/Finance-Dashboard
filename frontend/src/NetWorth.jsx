@@ -4,6 +4,8 @@ import { API_BASE, inr, fullDate, shortDate, pctLabel, monthYear } from "./api";
 import AccountForm from "./AccountForm.jsx";
 import TrendChart from "./TrendChart";
 
+import Loading from "./Loading.jsx";
+import CountUp from "./CountUp.jsx";
 const COLORS = ["var(--c1)", "var(--c2)", "var(--c3)", "var(--c4)", "var(--c5)", "var(--c6)"];
 const RANGES = [
   { key: 30, label: "1M" },
@@ -55,7 +57,7 @@ function NetWorth() {
       </div>
     );
   }
-  if (!data) return <p className="muted">Loading…</p>;
+  if (!data) return <Loading label="Adding up everything you own" />;
 
   const { net_worth: nw, change_30d: change, breakdown, groups } = data;
   const reload = () => setReloadKey((k) => k + 1);
@@ -77,7 +79,7 @@ function NetWorth() {
             </span>
           )}
         </div>
-        <div className="big num">{inr(nw.total)}</div>
+        <div className="big num"><CountUp value={nw.total} /></div>
         <p className="small muted" style={{ marginTop: 6 }}>
           Cash and deposits {inr(nw.cash)} · Investments {inr(nw.investments)}
           {nw.liabilities > 0 && <> · Debt −{inr(nw.liabilities)}</>}

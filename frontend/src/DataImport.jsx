@@ -33,7 +33,7 @@ function UploadCard({ title, hint, button, endpoint, fields, ready, onResult, ch
       {children}
       <input type="file" accept=".csv" onChange={(e) => setFile(e.target.files[0])} />
       <button className="btn btn-primary" onClick={handleUpload} disabled={!file || !ready || busy}>
-        {busy ? "Uploading…" : button}
+        {busy ? "Importing: reading rows, skipping duplicates…" : button}
       </button>
     </div>
   );
@@ -221,7 +221,7 @@ function HoldingsRow({ title, button, endpoint, platform, onResult }) {
     <div className="holdings-row">
       <b>{title}</b>
       <input type="file" accept=".csv" onChange={(e) => setFile(e.target.files[0])} />
-      <button className="btn btn-primary" onClick={upload} disabled={!file || !platform.trim() || busy}>{busy ? "Uploading…" : button}</button>
+      <button className="btn btn-primary" onClick={upload} disabled={!file || !platform.trim() || busy}>{busy ? "Importing: reading rows, skipping duplicates…" : button}</button>
     </div>
   );
 }

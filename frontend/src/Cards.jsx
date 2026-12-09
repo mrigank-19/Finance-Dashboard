@@ -3,6 +3,8 @@ import { API_BASE, inr, monthYear, monthsLabel, fullDate } from "./api";
 import CardForm from "./CardForm";
 import PayoffChart from "./PayoffChart";
 
+import Loading from "./Loading.jsx";
+import CountUp from "./CountUp.jsx";
 // "in n months" as a month label, counted from this month
 function endLabel(months) {
   const d = new Date();
@@ -24,7 +26,7 @@ function Method({ title, tag, plan, best }) {
         <p className="neg" style={{ fontWeight: 650 }}>This budget never clears the cards. Raise it above the interest being added each month.</p>
       ) : (
         <>
-          <div className="big num">{inr(plan.total_interest)}</div>
+          <div className="big num"><CountUp value={plan.total_interest} /></div>
           <p className="small muted" style={{ marginBottom: 12 }}>interest paid in total</p>
           <div className="method-row"><span>Debt-free</span><b>{endLabel(plan.months)} <span className="muted small">({monthsLabel(plan.months)})</span></b></div>
           <div className="method-order small">
@@ -70,7 +72,7 @@ function Optimizer({ reloadKey }) {
   }, [extra, reloadKey]);
 
   if (failed) return <div className="card empty"><h3>Couldn&apos;t run the numbers</h3><p>Check that the backend is running.</p></div>;
-  if (!res) return <p className="muted">Loading…</p>;
+  if (!res) return <Loading label="Totting up your cards" />;
   if (!res.owing) return null;
 
   const { avalanche: av, snowball: sb, verdict, minimum_only: base, spare } = res;
@@ -202,7 +204,7 @@ function Cards() {
       </div>
     );
   }
-  if (!data) return <p className="muted">Loading…</p>;
+  if (!data) return <Loading label="Totting up your cards" />;
   if (!data.ready) {
     return (
       <div className="card empty">
@@ -240,15 +242,15 @@ function Cards() {
           <div className="grid-4 loan-stats">
             <div className="card">
               <div className="card-title">You owe</div>
-              <div className="big num">{inr(totals.balance)}</div>
+              <div className="big num"><CountUp value={totals.balance} /></div>
             </div>
             <div className="card">
               <div className="card-title">Minimums due</div>
-              <div className="big num">{inr(totals.min_total)}</div>
+              <div className="big num"><CountUp value={totals.min_total} /></div>
             </div>
             <div className="card">
               <div className="card-title">Interest this month</div>
-              <div className="big num neg">{inr(totals.monthly_interest)}</div>
+              <div className="big num neg"><CountUp value={totals.monthly_interest} /></div>
             </div>
             <div className="card">
               <div className="card-title">Highest rate</div>

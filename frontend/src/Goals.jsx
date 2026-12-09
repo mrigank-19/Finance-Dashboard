@@ -6,7 +6,10 @@ import IdleCash from "./IdleCash";
 import Fire from "./Fire.jsx";
 import ProgressBar from "./ProgressBar";
 import Modal from "./Modal";
+import { celebrate } from "./motion";
 
+import Loading from "./Loading.jsx";
+import CountUp from "./CountUp.jsx";
 const STATUS = {
   done: { label: "Reached", cls: "good", bar: "ok" },
   ahead: { label: "Ahead", cls: "good", bar: "ok" },
@@ -25,7 +28,11 @@ function AddMoney({ goal, onClose, onDone }) {
       body: JSON.stringify({ amount: sign * Number(amount) }),
     })
       .then((r) => r.json())
-      .then((json) => (json.status === "success" ? onDone() : setError(json.message)))
+      .then((json) => {
+        if (json.status !== "success") return setError(json.message);
+        if (sign > 0 && goal.saved < goal.target_amount && goal.saved + Number(amount) >= goal.target_amount) celebrate();
+        return onDone();
+      })
       .catch(() => setError("Could not reach the backend."));
   };
   const ok = Number(amount) > 0;
@@ -120,7 +127,7 @@ function GoalList() {
       </div>
     );
   }
-  if (!data) return <p className="muted">Loading…</p>;
+  if (!data) return <Loading label="Checking your goals" />;
   if (!data.ready) {
     return (
       <div className="card empty">
@@ -149,7 +156,7 @@ function GoalList() {
       {plan.active > 0 && (
         <div className="card">
           <div className="card-title">Your plan</div>
-          <div className="big num">{inr(plan.required_total)} <span className="muted small" style={{ fontWeight: 500, letterSpacing: 0 }}>a month</span></div>
+          <div className="big num"><CountUp value={plan.required_total} /> <span className="muted small" style={{ fontWeight: 500, letterSpacing: 0 }}>a month</span></div>
           <p className="small muted" style={{ marginTop: 6 }}>
             needed across {plan.active} goal{plan.active === 1 ? "" : "s"}.{" "}
             {plan.surplus === null

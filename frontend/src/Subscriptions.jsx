@@ -1,6 +1,8 @@
 import { useState, useEffect } from "react";
 import { API_BASE, inr, fullDate, shortDate } from "./api";
 
+import Loading from "./Loading.jsx";
+import CountUp from "./CountUp.jsx";
 const STATUS = {
   active: { label: "Active", cls: "good" },
   overdue: { label: "Overdue", cls: "warn" },
@@ -51,7 +53,7 @@ function Subscriptions() {
   if (error) {
     return <div className="card empty"><h3>Can&apos;t reach the backend</h3><p>Make sure the FastAPI server is running on port 8000, then refresh.</p></div>;
   }
-  if (!data) return <p className="muted">Loading…</p>;
+  if (!data) return <Loading label="Spotting subscriptions" />;
 
   const { summary, subscriptions, hidden, insights } = data;
 
@@ -73,7 +75,7 @@ function Subscriptions() {
 
       <div className="card">
         <div className="card-title">What they cost</div>
-        <div className="big num">{inr(summary.annual)} <span className="muted small" style={{ fontWeight: 500, letterSpacing: 0 }}>a year</span></div>
+        <div className="big num"><CountUp value={summary.annual} /> <span className="muted small" style={{ fontWeight: 500, letterSpacing: 0 }}>a year</span></div>
         <p className="small muted" style={{ marginTop: 6 }}>
           {summary.count} subscription{summary.count === 1 ? "" : "s"} · {inr(summary.monthly)} a month
           {summary.overdue_count > 0 && ` · ${summary.overdue_count} late`}

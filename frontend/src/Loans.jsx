@@ -5,6 +5,8 @@ import LoanForm from "./LoanForm";
 import ProgressBar from "./ProgressBar";
 import Cards from "./Cards";
 
+import Loading from "./Loading.jsx";
+import CountUp from "./CountUp.jsx";
 function LoanList({ tabs }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(false);
@@ -32,7 +34,7 @@ function LoanList({ tabs }) {
       </div>
     );
   }
-  if (!data) return <p className="muted">Loading…</p>;
+  if (!data) return <Loading label="Adding up your loans" />;
 
   if (!data.ready) {
     return (
@@ -88,15 +90,15 @@ function LoanList({ tabs }) {
         <div className="grid-4 loan-stats">
           <div className="card">
             <div className="card-title">Still owed</div>
-            <div className="big num">{inr(totals.outstanding)}</div>
+            <div className="big num"><CountUp value={totals.outstanding} /></div>
           </div>
           <div className="card">
             <div className="card-title">Monthly EMIs</div>
-            <div className="big num">{inr(totals.monthly_emi)}</div>
+            <div className="big num"><CountUp value={totals.monthly_emi} /></div>
           </div>
           <div className="card">
             <div className="card-title">Interest still to pay</div>
-            <div className="big num">{inr(totals.interest_remaining)}</div>
+            <div className="big num"><CountUp value={totals.interest_remaining} /></div>
           </div>
           <div className="card">
             <div className="card-title">Debt-free by</div>

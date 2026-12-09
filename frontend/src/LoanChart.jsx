@@ -43,9 +43,9 @@ export function BalanceChart({ curve, showOptimized }) {
         </defs>
         <line x1="0" y1={H} x2={W} y2={H} stroke="var(--border)" />
         {showOptimized && <path d={area} fill={`url(#${gradient})`} />}
-        <path d={path((p) => p.current)} fill="none" stroke="var(--muted)" strokeWidth="2.5" strokeDasharray={showOptimized ? "6 5" : undefined}
+        <path className={showOptimized ? undefined : "draw"} pathLength={showOptimized ? undefined : "1"} d={path((p) => p.current)} fill="none" stroke="var(--muted)" strokeWidth="2.5" strokeDasharray={showOptimized ? "6 5" : undefined}
               strokeLinecap="round" strokeLinejoin="round" opacity={showOptimized ? 0.85 : 1} />
-        {showOptimized && <path d={opt} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />}
+        {showOptimized && <path className="draw" pathLength="1" d={opt} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />}
         {active && (
           <>
             <line x1={xs[hover]} x2={xs[hover]} y1="0" y2={H} stroke="var(--muted)" strokeDasharray="3 3" opacity="0.6" />
@@ -85,10 +85,10 @@ export function YearBars({ years }) {
         const ph = h(y.principal);
         const ih = h(y.interest);
         return (
-          <g key={y.year} opacity={y.past ? 1 : 0.55}>
+          <g key={y.year} opacity={y.past ? 1 : 0.55} style={{ "--i": Math.min(i, 24) }}>
             <title>{`${y.year}: principal ${inr(y.principal)}, interest ${inr(y.interest)}`}</title>
-            <rect x={cx - barW / 2} y={H - ph} width={barW} height={Math.max(1, ph)} rx="4" fill="var(--c3)" />
-            <rect x={cx - barW / 2} y={H - ph - ih} width={barW} height={Math.max(1, ih)} rx="4" fill="var(--c4)" />
+            <rect className="grow" x={cx - barW / 2} y={H - ph} width={barW} height={Math.max(1, ph)} rx="4" fill="var(--c3)" />
+            <rect className="grow" x={cx - barW / 2} y={H - ph - ih} width={barW} height={Math.max(1, ih)} rx="4" fill="var(--c4)" />
             <text x={cx} y={H + 19} fontSize="12" textAnchor="middle" fill="var(--muted)">{years.length > 9 ? String(y.year).slice(2) : y.year}</text>
           </g>
         );

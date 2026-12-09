@@ -12,7 +12,10 @@ from decimal import Decimal
 from datetime import datetime
 from recurring import get_recurring, apply_recurring, get_freshness
 from dashboard import get_dashboard, snapshot_net_worth
-from budgets import get_budget_overview, set_budget, remove_budget
+from budgets import (get_budget_overview, set_budget, remove_budget, save_plan_settings, get_simulator, create_scenario,
+                     delete_scenario, apply_scenario)
+import settings as app_settings
+from sips import get_sips, add_sip, update_sip, delete_sip
 from health import get_health
 from subscriptions import get_subscriptions, hide_subscription, unhide_subscription
 from fire import get_fire
@@ -875,3 +878,157 @@ def report_export(start: str, end: str, kind: str = "transactions"):
     name = f"finance-{kind}-{s.isoformat()}-to-{e.isoformat()}.csv"
     return Response(content="\ufeff" + body, media_type="text/csv; charset=utf-8",
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+# ----------------------------------------------- settings, categories, backup
+
+class CategoryBody(BaseModel):
+    name: str
+
+
+class RuleBody(BaseModel):
+    category_id: int
+    text: str
+
+
+@app.get("/settings/categories")
+def settings_categories():
+    with engine.connect() as conn:
+        return app_settings.get_categories_page(conn)
+
+
+@app.post("/settings/categories")
+def settings_add_category(body: CategoryBody):
+    with engine.connect() as conn:
+        return app_settings.add_category(conn, body.name)
+
+
+@app.put("/settings/categories/{category_id}")
+def settings_rename_category(category_id: int, body: CategoryBody):
+    with engine.connect() as conn:
+        return app_settings.rename_category(conn, category_id, body.name)
+
+
+@app.delete("/settings/categories/{category_id}")
+def settings_delete_category(category_id: int, move_to: int | None = None):
+    with engine.connect() as conn:
+        return app_settings.delete_category(conn, category_id, move_to)
+
+
+@app.post("/settings/rules")
+def settings_add_rule(body: RuleBody):
+    with engine.connect() as conn:
+        return app_settings.add_rule(conn, body.category_id, body.text)
+
+
+@app.delete("/settings/rules/{rule_id}")
+def settings_delete_rule(rule_id: int):
+    with engine.connect() as conn:
+        return app_settings.delete_rule(conn, rule_id)
+
+
+@app.post("/settings/recategorise")
+def settings_recategorise():
+    with engine.connect() as conn:
+        return app_settings.recategorise(conn)
+
+
+@app.get("/settings/data")
+def settings_data():
+    with engine.connect() as conn:
+        return app_settings.get_data_summary(conn)
+
+
+@app.get("/settings/backup")
+def settings_backup():
+    with engine.connect() as conn:
+        content, _counts = app_settings.build_backup(conn)
+    name = f"finance-backup-{datetime.now().strftime('%Y-%m-%d')}.zip"
+    return Response(content=content, media_type="application/zip",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+# ------------------------------------------- zero-based plan and what-if scenarios
+
+class PlanBody(BaseModel):
+    mode: str
+    expected_income: float | None = None
+    savings_target: float = 0
+
+
+class ScenarioBody(BaseModel):
+    name: str
+    amounts: dict[str, float]
+
+
+@app.put("/budget-plan")
+def put_budget_plan(body: PlanBody):
+    with engine.connect() as conn:
+        error = save_plan_settings(conn, body.mode, body.expected_income, body.savings_target)
+    if error:
+        return {"status": "error", "message": error}
+    return {"status": "success", "message": "Saved."}
+
+
+@app.get("/budget-simulator")
+def budget_simulator(month: str | None = None):
+    month_start = _month_or_400(month)
+    with engine.connect() as conn:
+        return get_simulator(conn, month_start)
+
+
+@app.post("/budget-scenarios")
+def add_budget_scenario(body: ScenarioBody):
+    with engine.connect() as conn:
+        return create_scenario(conn, body.name, body.amounts)
+
+
+@app.delete("/budget-scenarios/{scenario_id}")
+def remove_budget_scenario(scenario_id: int):
+    with engine.connect() as conn:
+        return delete_scenario(conn, scenario_id)
+
+
+@app.post("/budget-scenarios/{scenario_id}/apply")
+def apply_budget_scenario(scenario_id: int, month: str | None = None):
+    month_start = _month_or_400(month)
+    with engine.connect() as conn:
+        if month_start is None:
+            month_start = _latest_month_start(conn)
+        return apply_scenario(conn, scenario_id, month_start)
+
+
+# ------------------------------------------------------------------------- SIPs
+
+class SipBody(BaseModel):
+    fund_name: str
+    platform: str | None = None
+    amount: float
+    day_of_month: int
+    start_date: str
+    match_text: str | None = None
+    active: bool = True
+
+
+@app.get("/sips")
+def sips_overview():
+    with engine.connect() as conn:
+        return get_sips(conn)
+
+
+@app.post("/sips")
+def create_sip(body: SipBody):
+    with engine.connect() as conn:
+        return add_sip(conn, body.model_dump())
+
+
+@app.put("/sips/{sip_id}")
+def edit_sip(sip_id: int, body: SipBody):
+    with engine.connect() as conn:
+        return update_sip(conn, sip_id, body.model_dump())
+
+
+@app.delete("/sips/{sip_id}")
+def remove_sip(sip_id: int):
+    with engine.connect() as conn:
+        return delete_sip(conn, sip_id)

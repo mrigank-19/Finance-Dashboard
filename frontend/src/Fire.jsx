@@ -2,7 +2,10 @@ import { useState, useEffect } from "react";
 import { API_BASE, inr, monthsLabel, monthYear } from "./api";
 import ProgressBar from "./ProgressBar";
 import FireChart from "./FireChart.jsx";
+import Disclosure from "./Disclosure.jsx";
 
+import Loading from "./Loading.jsx";
+import CountUp from "./CountUp.jsx";
 const FIELDS = [
   { key: "monthly_expense", label: "Monthly expenses (₹)", step: 1000, hint: "your last 3 full months" },
   { key: "corpus", label: "Saved so far (₹)", step: 10000, hint: "your net worth today" },
@@ -32,7 +35,7 @@ function Hero({ plan, inputs }) {
     return (
       <div className="card fire-hero">
         <div className="card-title">Your FIRE number</div>
-        <div className="big num">{inr(plan.fire_number)}</div>
+        <div className="big num"><CountUp value={plan.fire_number} /></div>
         <p style={{ marginTop: 8 }}>
           You have already reached it. Your {inr(inputs.corpus)} could pay about <b className="num pos">{inr(plan.passive_income_now)}</b> a month at a {inputs.swr_pct}% withdrawal rate.
         </p>
@@ -136,7 +139,7 @@ function Fire() {
   }, [query]);
 
   if (failed) return <div className="card empty"><h3>Can&apos;t reach the backend</h3><p>Make sure the FastAPI server is running on port 8000, then refresh.</p></div>;
-  if (!res) return <p className="muted">Loading…</p>;
+  if (!res) return <Loading label="Running the numbers" />;
 
   const typed = Object.keys(over).length > 0;
   const hasWhatIf = Object.values(cuts).some((p) => p > 0) || Number(extra) > 0;
@@ -144,11 +147,46 @@ function Fire() {
   const disclaimer = (res.notes || []).filter((n) => n.includes("not advice"));
   const warnings = (res.notes || []).filter((n) => !n.includes("not advice"));
 
+  const assumptions = `${inr(res.inputs?.monthly_expense || 0)} a month · ${res.inputs?.return_pct ?? ""}% return · ${res.inputs?.inflation_pct ?? ""}% inflation`;
+
   return (
     <div className="stack">
-      <div className="card">
-        <div className="card-title">
-          <span>Your numbers</span>
+      {problem && <div className="notice warn" role="alert">{problem}</div>}
+
+      {!res.ready ? (
+        <div className="card empty"><h3>Not enough to go on yet</h3><p>{res.message}</p></div>
+      ) : (
+        <>
+          {warnings.map((n) => <div className="notice warn" key={n}>{n}</div>)}
+          <Hero plan={res.plan} inputs={res.inputs} />
+
+          <div className="grid-4 fire-tiers">
+            {res.tiers.map((t) => (
+              <div className={`card ${t.key === "regular" ? "tier-main" : ""}`} key={t.key}>
+                <div className="card-title"><span>{t.label} FIRE</span></div>
+                <div className="big num" style={{ fontSize: 26 }}><CountUp value={t.fire_number} /></div>
+                <p className="small muted" style={{ marginTop: 4 }}>living on {inr(t.monthly_expense)} a month</p>
+                <p style={{ marginTop: 8, fontWeight: 650 }}>{when(t.months)}{t.age_at_fire !== null && t.months ? ` · age ${Math.round(t.age_at_fire)}` : ""}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="card">
+            <div className="card-title"><span>Your savings over time</span><span className="muted" style={{ textTransform: "none", letterSpacing: 0 }}>in today&apos;s rupees</span></div>
+            <FireChart points={res.chart.points} target={res.chart.target} scenarioTarget={res.chart.scenario_target}
+              months={res.plan.months} scenarioMonths={res.scenario ? res.scenario.months : null} />
+            <div className="legend small" style={{ marginTop: 8 }}>
+              <span><i className="dot" style={{ background: "var(--c1)" }} />Now</span>
+              {res.scenario && <span><i className="dot" style={{ background: "var(--c3)" }} />What if</span>}
+              <span className="muted">Dashed line: FIRE number. Real return after inflation: {res.real_return_pct}%</span>
+            </div>
+          </div>
+
+        </>
+      )}
+
+      <Disclosure key={res.ready ? "ready" : "empty"} className="card" defaultOpen={!res.ready} title="Your assumptions" summary={assumptions}>
+        <div className="disc-tools">
           {typed && <button className="link-btn" onClick={() => setOver({})}>Use my own data</button>}
         </div>
         <div className="field-row fire-inputs">
@@ -168,44 +206,12 @@ function Fire() {
             );
           })}
         </div>
-        {problem && <p className="neg" style={{ marginTop: 10, fontWeight: 600 }}>{problem}</p>}
-      </div>
+      </Disclosure>
 
-      {!res.ready ? (
-        <div className="card empty"><h3>Not enough to go on yet</h3><p>{res.message}</p></div>
-      ) : (
+      {res.ready && (
         <>
-          {warnings.map((n) => <div className="notice warn" key={n}>{n}</div>)}
-          <Hero plan={res.plan} inputs={res.inputs} />
-
-          <div className="grid-4 fire-tiers">
-            {res.tiers.map((t) => (
-              <div className={`card ${t.key === "regular" ? "tier-main" : ""}`} key={t.key}>
-                <div className="card-title"><span>{t.label} FIRE</span></div>
-                <div className="big num" style={{ fontSize: 26 }}>{inr(t.fire_number)}</div>
-                <p className="small muted" style={{ marginTop: 4 }}>living on {inr(t.monthly_expense)} a month</p>
-                <p style={{ marginTop: 8, fontWeight: 650 }}>{when(t.months)}{t.age_at_fire !== null && t.months ? ` · age ${Math.round(t.age_at_fire)}` : ""}</p>
-              </div>
-            ))}
-          </div>
-
-          <div className="card">
-            <div className="card-title"><span>Your savings over time</span><span className="muted" style={{ textTransform: "none", letterSpacing: 0 }}>in today&apos;s rupees</span></div>
-            <FireChart points={res.chart.points} target={res.chart.target} scenarioTarget={res.chart.scenario_target}
-              months={res.plan.months} scenarioMonths={res.scenario ? res.scenario.months : null} />
-            <div className="legend small" style={{ marginTop: 8 }}>
-              <span><i className="dot" style={{ background: "var(--c1)" }} />Now</span>
-              {res.scenario && <span><i className="dot" style={{ background: "var(--c3)" }} />What if</span>}
-              <span className="muted">Dashed line: FIRE number. Real return after inflation: {res.real_return_pct}%</span>
-            </div>
-          </div>
-
-          <div className="card">
-            <div className="card-title">
-              <span>What if…</span>
-              {hasWhatIf && <button className="link-btn" onClick={() => { setCuts({}); setExtra(""); }}>Reset</button>}
-            </div>
-            <p className="small muted" style={{ marginBottom: 6 }}>Cutting spending helps twice: you save more and you need a smaller pot. Slide a category down or add income.</p>
+          <Disclosure className="card" title="Try cutting spending" summary={res.scenario ? `${when(res.scenario.months)} instead of ${when(res.plan.months)}` : "Slide a category down to see the difference"}>
+            <p className="small muted" style={{ marginBottom: 6 }}>Cutting spending helps twice: you save more and you need a smaller pot.</p>
             {cutRows.length === 0 ? <p className="small muted">No spending categories to cut yet.</p> : (
               <div className="whatif-list">
                 {cutRows.map((c) => {
@@ -227,12 +233,14 @@ function Fire() {
               <span>Extra income each month (₹)</span>
               <input className="input" type="number" min="0" step="1000" value={extra} placeholder="0" onChange={(e) => setExtra(e.target.value)} />
             </label>
-            {res.scenario ? <Compare res={res} /> : <p className="small muted" style={{ marginTop: 14 }}>Move a slider to see the difference.</p>}
-          </div>
+            {hasWhatIf && <button className="link-btn" style={{ marginTop: 10 }} onClick={() => { setCuts({}); setExtra(""); }}>Reset</button>}
+            {res.scenario && <Compare res={res} />}
+          </Disclosure>
 
-          <div className="grid-2">
-            <div className="card">
-              <div className="card-title"><span>If you save more</span></div>
+          <Disclosure className="card" title="More scenarios" summary="Saving more, or different returns">
+            <div className="grid-2">
+            <div>
+              <h3 className="sub-h">If you save more</h3>
               <table className="txns compact">
                 <thead><tr><th>Saving each month</th><th className="r">Time to FIRE</th></tr></thead>
                 <tbody>
@@ -242,8 +250,8 @@ function Fire() {
                 </tbody>
               </table>
             </div>
-            <div className="card">
-              <div className="card-title"><span>If returns differ</span></div>
+            <div>
+              <h3 className="sub-h">If returns differ</h3>
               <table className="txns compact">
                 <thead><tr><th>Return a year</th><th className="r">Time to FIRE</th></tr></thead>
                 <tbody>
@@ -254,16 +262,16 @@ function Fire() {
               </table>
             </div>
           </div>
+          </Disclosure>
 
-          <div className="card">
-            <div className="card-title"><span>How this works</span></div>
+          <Disclosure className="card" title="How this works">
             <ul className="small muted fire-how">
               <li>FIRE number = a year of expenses ÷ withdrawal rate. At {res.inputs.swr_pct}% you spend that share of the pot each year.</li>
               <li>Growth is the expected return minus inflation, so everything stays in today&apos;s rupees.</li>
               <li>Each month the pot grows, then your saving is added. Saving is assumed to rise with inflation.</li>
               <li>Expenses and saving default to the average of your last full months. Transfers are left out.</li>
             </ul>
-          </div>
+          </Disclosure>
           {disclaimer.map((n) => <p className="small muted" key={n}>{n}</p>)}
         </>
       )}

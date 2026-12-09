@@ -40,9 +40,9 @@ export function SpendBars({ points, unit }) {
         const h = (p.amount / top) * (H - 18);
         const cx = slot * i + slot / 2;
         return (
-          <g key={p.label}>
+          <g key={p.label} style={{ "--i": Math.min(i, 40) }}>
             <title>{`${label(p)}: ${inr(p.amount)}`}</title>
-            <rect x={cx - barW / 2} y={H - Math.max(h, p.amount > 0 ? 2 : 0)} width={barW} height={Math.max(h, p.amount > 0 ? 2 : 0)} rx="2" fill="var(--c1)" />
+            <rect className="grow" x={cx - barW / 2} y={H - Math.max(h, p.amount > 0 ? 2 : 0)} width={barW} height={Math.max(h, p.amount > 0 ? 2 : 0)} rx="2" fill="var(--c1)" />
             {i % every === 0 && <text x={cx} y={H + 18} fontSize="11" textAnchor={i === 0 ? "start" : "middle"} fill="var(--muted)">{label(p)}</text>}
           </g>
         );
@@ -67,10 +67,10 @@ export function IncomeSpendBars({ months }) {
       {months.map((m, i) => {
         const cx = slot * i + slot / 2;
         return (
-          <g key={m.month} opacity={m.partial ? 0.5 : 1}>
+          <g key={m.month} opacity={m.partial ? 0.5 : 1} style={{ "--i": Math.min(i, 24) }}>
             <title>{`${m.label}${m.partial ? " (part of the month)" : ""}\nIncome ${inr(m.income)}\nSpent ${inr(m.spend)}\nSaved ${inr(m.saved)}`}</title>
-            <rect x={cx - barW - 1} y={H - h(m.income)} width={barW} height={Math.max(1, h(m.income))} rx="3" fill="var(--c3)" />
-            <rect x={cx + 1} y={H - h(m.spend)} width={barW} height={Math.max(1, h(m.spend))} rx="3" fill="var(--c1)" />
+            <rect className="grow" x={cx - barW - 1} y={H - h(m.income)} width={barW} height={Math.max(1, h(m.income))} rx="3" fill="var(--c3)" />
+            <rect className="grow" x={cx + 1} y={H - h(m.spend)} width={barW} height={Math.max(1, h(m.spend))} rx="3" fill="var(--c1)" />
             <text x={cx} y={H + 18} fontSize="11" textAnchor="middle" fill="var(--muted)">{m.label.slice(0, 3)}</text>
           </g>
         );
@@ -97,12 +97,12 @@ export function StackedBars({ months, series }) {
         const cx = slot * i + slot / 2;
         let y = H;
         return (
-          <g key={m.month} opacity={m.partial ? 0.5 : 1}>
+          <g key={m.month} opacity={m.partial ? 0.5 : 1} style={{ "--i": Math.min(i, 24) }}>
             <title>{`${m.label}: ${inr(totals[i])}\n${series.filter((s) => s.values[i] > 0).map((s) => `${s.name} ${inr(s.values[i])}`).join("\n")}`}</title>
             {series.map((s, k) => {
               const height = h(s.values[i]);
               y -= height;
-              return height > 0.5 ? <rect key={s.name} x={cx - barW / 2} y={y} width={barW} height={height} fill={SERIES_COLORS[k % SERIES_COLORS.length]} /> : null;
+              return height > 0.5 ? <rect className="grow" key={s.name} x={cx - barW / 2} y={y} width={barW} height={height} fill={SERIES_COLORS[k % SERIES_COLORS.length]} /> : null;
             })}
             <text x={cx} y={H + 18} fontSize="11" textAnchor="middle" fill="var(--muted)">{m.label.slice(0, 3)}</text>
           </g>

@@ -6,6 +6,9 @@ import { SpendBars, IncomeSpendBars, StackedBars } from "./ReportCharts.jsx";
 import { SERIES_COLORS } from "./chartColors.js";
 import ProgressBar from "./ProgressBar";
 
+import Loading from "./Loading.jsx";
+import CountUp from "./CountUp.jsx";
+import Highlights from "./Highlights.jsx";
 const MODES = [
   { key: "month", label: "Month" },
   { key: "3m", label: "Last 3 months" },
@@ -71,7 +74,7 @@ function Summary() {
   }, [key]);
 
   if (error) return <Backend error />;
-  if (!data) return <p className="muted">Loading…</p>;
+  if (!data) return <Loading label="Building your report" />;
 
   const firstMonth = meta?.first?.slice(0, 7);
   const lastMonth = meta?.last?.slice(0, 7);
@@ -138,11 +141,11 @@ function Summary() {
           <div className="grid-4 report-stats">
             <div className="card">
               <div className="card-title"><span>Income</span><Change pct={t.income_change_pct} goodWhenDown={false} /></div>
-              <div className="big num pos">{inr(t.income)}</div>
+              <div className="big num pos"><CountUp value={t.income} /></div>
             </div>
             <div className="card">
               <div className="card-title"><span>Spent</span><Change pct={t.spend_change_pct} /></div>
-              <div className="big num">{inr(t.spend)}</div>
+              <div className="big num"><CountUp value={t.spend} /></div>
               <p className="small muted" style={{ marginTop: 4 }}>about {inr(t.avg_per_day)} a day · {t.txn_count} payments</p>
             </div>
             <div className="card">
@@ -154,16 +157,7 @@ function Summary() {
             </div>
           </div>
 
-          {data.insights.length > 0 && (
-            <div className="insights">
-              {data.insights.map((i) => (
-                <div className="insight" key={i.text}>
-                  <i className={`dot ${i.tone}`} />
-                  <span className="small">{i.text}</span>
-                </div>
-              ))}
-            </div>
-          )}
+          <Highlights title="Highlights" items={data.insights} limit={4} />
 
           <div className="card">
             <div className="card-title"><span>{data.chart.unit === "day" ? "Spending each day" : "Spending each month"}</span></div>
@@ -275,7 +269,7 @@ function Trends() {
   }, [months]);
 
   if (error) return <Backend error />;
-  if (!data) return <p className="muted">Loading…</p>;
+  if (!data) return <Loading label="Building your report" />;
   if (!data.has_data) {
     return (
       <div className="card empty">
@@ -302,12 +296,12 @@ function Trends() {
         <div className="grid-4 report-stats">
           <div className="card">
             <div className="card-title">Average income</div>
-            <div className="big num pos">{inr(summary.avg_income)}</div>
+            <div className="big num pos"><CountUp value={summary.avg_income} /></div>
             <p className="small muted" style={{ marginTop: 4 }}>a month, over {summary.months_counted} full month{summary.months_counted === 1 ? "" : "s"}</p>
           </div>
           <div className="card">
             <div className="card-title">Average spending</div>
-            <div className="big num">{inr(summary.avg_spend)}</div>
+            <div className="big num"><CountUp value={summary.avg_spend} /></div>
             <p className="small muted" style={{ marginTop: 4 }}>highest in {summary.highest_spend_month}, lowest in {summary.lowest_spend_month}</p>
           </div>
           <div className="card">

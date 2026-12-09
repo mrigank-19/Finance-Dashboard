@@ -29,7 +29,7 @@ function PayoffChart({ avalanche, snowball }) {
            onPointerMove={move} onPointerDown={move} onPointerLeave={() => setHover(null)}>
         <line x1="0" y1={H} x2={W} y2={H} stroke="var(--border)" />
         <path d={path(snowball)} fill="none" stroke="var(--c4)" strokeWidth="2.5" strokeDasharray="6 5" strokeLinecap="round" strokeLinejoin="round" />
-        <path d={path(avalanche)} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
+        <path className="draw" pathLength="1" d={path(avalanche)} fill="none" stroke="var(--accent)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
         {hover !== null && (
           <>
             <line x1={x(hover)} x2={x(hover)} y1="0" y2={H} stroke="var(--muted)" strokeDasharray="3 3" opacity="0.6" />

@@ -44,8 +44,8 @@ function FireChart({ points, target, scenarioTarget, months, scenarioMonths }) {
         <line x1="0" y1={y(scenarioTarget)} x2={W} y2={y(scenarioTarget)} stroke="var(--c3)" strokeDasharray="5 5" opacity="0.6" />
       )}
 
-      <path d={line("corpus")} fill="none" stroke="var(--c1)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
-      {hasScenario && <path d={line("scenario")} fill="none" stroke="var(--c3)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />}
+      <path className="draw" pathLength="1" d={line("corpus")} fill="none" stroke="var(--c1)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
+      {hasScenario && <path className="draw" pathLength="1" d={line("scenario")} fill="none" stroke="var(--c3)" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />}
       {marker(months, "var(--c1)", "base")}
       {hasScenario && marker(scenarioMonths, "var(--c3)", "scenario")}
 

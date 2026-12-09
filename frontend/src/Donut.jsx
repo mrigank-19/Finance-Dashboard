@@ -13,6 +13,7 @@ function Donut({ segments, size = 150, thickness = 18, top, bottom }) {
           const el = (
             <circle
               key={s.label}
+              className="donut-seg"
               cx={size / 2}
               cy={size / 2}
               r={r}

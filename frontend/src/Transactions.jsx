@@ -304,7 +304,7 @@ function Transactions() {
                   <th>Date</th>
                   <th>Details</th>
                   <th>Category</th>
-                  <th className="hide-sm">Account</th>
+                  {accounts.length > 1 && <th className="hide-sm">Account</th>}
                   <th className="r">Amount</th>
                 </tr>
               </thead>
@@ -318,16 +318,15 @@ function Transactions() {
                     onKeyDown={(e) => e.key === "Enter" && setSelectedId(row.transaction_id)}
                   >
                     <td className="muted num" style={{ whiteSpace: "nowrap" }}>{shortDate(row.transaction_date)}</td>
-                    <td className="desc">
+                    <td className="desc" title={row.description}>
                       <b>
                         {displayName(row)}
                         {row.is_recurring ? <span className="badge" title="Recurring">↻</span> : null}
                         {row.parent_transaction_id ? <span className="badge" title={`Part of #${row.parent_transaction_id}`}>split</span> : null}
                       </b>
-                      {displayName(row) !== row.description && <small>{row.description}</small>}
                     </td>
-                    <td><span className="chip">{row.category_name || "Uncategorised"}</span></td>
-                    <td className="hide-sm muted">{row.account_name}</td>
+                    <td><span className={`chip ${row.category_name ? "" : "todo"}`}>{row.category_name || "Uncategorised"}</span></td>
+                    {accounts.length > 1 && <td className="hide-sm muted">{row.account_name}</td>}
                     <td className={`r num ${row.txn_type === "credit" ? "pos" : ""}`} style={{ whiteSpace: "nowrap", fontWeight: 600 }}>
                       {row.txn_type === "credit" ? "+" : "−"}{inrExact(row.amount)}
                     </td>
