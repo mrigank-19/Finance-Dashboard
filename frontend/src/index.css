@@ -288,3 +288,83 @@ table.txns { width: 100%; border-collapse: collapse; }
 .sug { display: flex; justify-content: space-between; padding: 9px 0; border-bottom: 1px solid var(--border); color: var(--text); }
 .sug:last-child { border-bottom: 0; }
 .link { border: 0; background: none; padding: 0; color: var(--accent); font-weight: 600; cursor: pointer; font-size: inherit; }
+
+/* ---------- investments / net worth ---------- */
+.seg { display: inline-flex; background: var(--surface-2); border-radius: 10px; padding: 3px; gap: 2px; text-transform: none; letter-spacing: 0; }
+.seg button { border: 0; background: transparent; color: var(--muted); font-weight: 600; font-size: 13px; padding: 5px 12px; border-radius: 8px; cursor: pointer; }
+.seg button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, .12); }
+.insights { display: flex; flex-direction: column; gap: 8px; }
+.alloc { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+.alloc-legend { flex: 1; min-width: 160px; display: flex; flex-direction: column; gap: 10px; }
+.alloc-legend.wide { margin-top: 14px; gap: 12px; }
+.alloc-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.alloc-row > span:first-child { display: inline-flex; align-items: center; gap: 8px; }
+.donut { flex: none; }
+.th-btn { border: 0; background: none; padding: 0; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; }
+.th-btn:hover { color: var(--text); }
+.holdings td small { font-size: 12px; }
+.weight-cell { min-width: 90px; }
+.weight-cell .bar { height: 5px; margin-top: 4px; }
+.trend { position: relative; }
+.tip {
+  position: absolute; top: 0; transform: translateX(-50%); pointer-events: none;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 7px 11px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .18); display: flex; flex-direction: column; gap: 1px; font-size: 13px; white-space: nowrap;
+}
+.row-btn { width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--border); cursor: pointer; color: inherit; font: inherit; }
+.row-btn:last-child { border-bottom: 0; }
+.row-btn:hover .title { color: var(--accent); }
+
+/* seven nav items: on a phone only the current one shows its label */
+@media (max-width: 860px) {
+  .nav a { padding: 6px 4px; flex: 1; align-items: center; }
+  .nav-label { display: none; }
+  .nav a.active .nav-label { display: inline; }
+  .nav a.active { flex: 2; }
+}
+
+/* a wide child (e.g. the holdings table) must scroll inside its card, never stretch the page */
+.content, .stack, .card { min-width: 0; }
+.table-wrap { overflow-x: auto; }
+@media (max-width: 860px) {
+  .app { grid-template-columns: minmax(0, 1fr); }
+  .grid-2 { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  .holdings td.desc { max-width: 42vw; }
+  .holdings .desc b, .holdings .desc small { white-space: normal; overflow: visible; text-overflow: clip; }
+  .holdings td, .holdings th { padding-left: 6px; padding-right: 6px; }
+}
+
+/* ---------- loans ---------- */
+.loan-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); gap: 14px; }
+.loan-card { display: flex; flex-direction: column; gap: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px 18px; color: inherit; transition: border-color .15s, transform .15s; }
+.loan-card:hover { border-color: var(--accent); }
+.loan-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.loan-top .main { min-width: 0; }
+.loan-top .title { font-weight: 650; font-size: 16px; }
+.loan-top .sub { font-size: 12.5px; color: var(--muted); }
+.loan-top .amt { text-align: right; font-weight: 700; font-size: 17px; }
+.loan-top .amt small { display: block; font-size: 11.5px; font-weight: 500; }
+.loan-foot { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.loan-stats .big { font-size: 26px; }
+.save-card .big { font-size: 28px; }
+.slider-block { margin-top: 18px; }
+.slider-head { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; margin-bottom: 8px; }
+.slider-head b { font-size: 18px; color: var(--accent); }
+.slider { width: 100%; accent-color: var(--accent); height: 28px; cursor: pointer; }
+.slider-scale { display: flex; justify-content: space-between; }
+.link-btn { border: 0; background: none; padding: 0; color: var(--accent); font: inherit; font-weight: 650; cursor: pointer; }
+.link-btn:hover { text-decoration: underline; }
+tr.pick { cursor: pointer; }
+tr.pick.on td { background: var(--accent-soft); }
+.schedule tr.past td { color: var(--muted); }
+.schedule tr.next td { background: var(--accent-soft); font-weight: 600; }
+.page-head > div > h1 { margin: 2px 0 2px; }
+@media (max-width: 700px) {
+  .schedule th, .schedule td { padding-left: 6px; padding-right: 6px; }
+}
+@media (max-width: 700px) {
+  .txns.compact th, .txns.compact td { padding-left: 4px; padding-right: 4px; font-size: 13px; }
+  .txns.compact th { letter-spacing: 0; }
+}

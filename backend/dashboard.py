@@ -72,8 +72,17 @@ def get_accounts_and_net_worth(conn):
             "balance_known": kind == "investment" or row["current_balance"] is not None,
         })
 
+    # what you still owe on loans (Stage 6); 0 until migration_stage6.sql has been run
+    try:
+        from loans import total_outstanding
+        liabilities = total_outstanding(conn)
+    except Exception as exc:
+        print("loans skipped:", exc)
+        liabilities = 0.0
+
     net_worth = {
-        "total": round(cash + investments, 2),
+        "total": round(cash + investments - liabilities, 2),
+        "liabilities": round(liabilities, 2),
         "cash": round(cash, 2),
         "investments": round(investments, 2),
         "invested": round(invested, 2),
@@ -103,6 +112,14 @@ def snapshot_net_worth(conn):
             VALUES (:d, :cash, :inv, :total)
         """), params)
     conn.commit()
+
+    # amount invested (for the Investments chart); skipped quietly until migration_stage5.sql is run
+    try:
+        conn.execute(text("UPDATE net_worth_history SET invested = :invested WHERE snapshot_date = :d"),
+                     {"d": today, "invested": nw["invested"]})
+        conn.commit()
+    except Exception as exc:
+        print("invested snapshot skipped:", exc)
 
 
 def get_net_worth_history(conn, limit=90):

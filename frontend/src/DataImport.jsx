@@ -57,8 +57,9 @@ function DataImport() {
     fetch(`${API_BASE}/accounts`)
       .then((res) => res.json())
       .then((data) => {
-        setAccounts(data);
-        if (data.length > 0) setAccountId(String(data[0].account_id));
+        const importable = data.filter((a) => a.account_type !== "fd" && a.account_type !== "cash");
+        setAccounts(importable);
+        if (importable.length > 0) setAccountId(String(importable[0].account_id));
       });
   }, []);
 

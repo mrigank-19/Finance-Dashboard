@@ -12,6 +12,9 @@ from datetime import datetime
 from recurring import get_recurring, apply_recurring, get_freshness
 from dashboard import get_dashboard, snapshot_net_worth
 from budgets import get_budget_overview, set_budget, remove_budget
+from loans import get_loans, get_loan_detail, optimize, create_loan, update_loan, delete_loan
+from portfolio import (get_investments, get_net_worth_page, create_manual_account,
+                       update_manual_account, delete_manual_account)
 
 app = FastAPI()
 
@@ -515,3 +518,125 @@ def delete_budget(category_id: int, month: str | None = None):
             month_start = _latest_month_start(conn)
         remove_budget(conn, category_id, month_start)
     return {"status": "success", "message": "Budget removed."}
+
+
+# ------------------------------------------------- investments / net worth
+
+class ManualAccount(BaseModel):
+    account_name: str
+    account_type: str | None = None        # 'cash' or 'fd' (only used when creating)
+    balance: float
+    interest_rate: float | None = None     # fixed deposits only
+    maturity_date: str | None = None       # fixed deposits only, 2027-03-31
+
+
+@app.get("/investments")
+def investments():
+    with engine.connect() as conn:
+        return get_investments(conn)
+
+
+@app.get("/networth")
+def net_worth_page():
+    with engine.connect() as conn:
+        return get_net_worth_page(conn)
+
+
+@app.post("/accounts/manual")
+def add_manual_account(body: ManualAccount):
+    try:
+        with engine.connect() as conn:
+            error = create_manual_account(conn, body.account_name, body.account_type, body.balance,
+                                          body.interest_rate, body.maturity_date)
+    except Exception as exc:
+        print("add account failed:", exc)
+        error = "Couldn't save. Has backend/db/migration_stage5.sql been run in MySQL?"
+    return {"status": "error", "message": error} if error else {"status": "success", "message": "Account added."}
+
+
+@app.put("/accounts/{account_id}")
+def edit_manual_account(account_id: int, body: ManualAccount):
+    try:
+        with engine.connect() as conn:
+            error = update_manual_account(conn, account_id, body.account_name, body.balance,
+                                          body.interest_rate, body.maturity_date)
+    except Exception as exc:
+        print("update account failed:", exc)
+        error = "Couldn't save. Has backend/db/migration_stage5.sql been run in MySQL?"
+    return {"status": "error", "message": error} if error else {"status": "success", "message": "Account updated."}
+
+
+@app.delete("/accounts/{account_id}")
+def remove_manual_account(account_id: int):
+    with engine.connect() as conn:
+        error = delete_manual_account(conn, account_id)
+    return {"status": "error", "message": error} if error else {"status": "success", "message": "Account removed."}
+
+
+# -------------------------------------------------------------------- loans
+
+class LoanBody(BaseModel):
+    name: str
+    lender: str | None = None
+    principal: float
+    annual_rate: float
+    tenure_months: int
+    emi: float | None = None          # leave empty to calculate it from the other numbers
+    start_date: str                   # date of the first EMI, 2026-11-05
+    emi_merchant: str | None = None   # how the EMI shows up in your statement (optional)
+
+
+LOAN_HINT = "Couldn't save. Has backend/db/migration_stage6.sql been run in MySQL?"
+
+
+@app.get("/loans")
+def loans_overview():
+    with engine.connect() as conn:
+        return get_loans(conn)
+
+
+@app.post("/loans")
+def add_loan(body: LoanBody):
+    try:
+        with engine.connect() as conn:
+            error = create_loan(conn, **body.model_dump())
+    except Exception as exc:
+        print("add loan failed:", exc)
+        error = LOAN_HINT
+    return {"status": "error", "message": error} if error else {"status": "success", "message": "Loan added."}
+
+
+@app.get("/loans/{loan_id}")
+def loan_detail(loan_id: int):
+    with engine.connect() as conn:
+        data = get_loan_detail(conn, loan_id)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Loan not found")
+    return data
+
+
+@app.put("/loans/{loan_id}")
+def edit_loan(loan_id: int, body: LoanBody):
+    try:
+        with engine.connect() as conn:
+            error = update_loan(conn, loan_id, **body.model_dump())
+    except Exception as exc:
+        print("update loan failed:", exc)
+        error = LOAN_HINT
+    return {"status": "error", "message": error} if error else {"status": "success", "message": "Loan updated."}
+
+
+@app.delete("/loans/{loan_id}")
+def remove_loan(loan_id: int):
+    with engine.connect() as conn:
+        error = delete_loan(conn, loan_id)
+    return {"status": "error", "message": error} if error else {"status": "success", "message": "Loan removed."}
+
+
+@app.get("/loans/{loan_id}/optimize")
+def loan_optimize(loan_id: int, extra: float = 0, lump: float = 0):
+    with engine.connect() as conn:
+        data = optimize(conn, loan_id, extra, lump)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Loan not found")
+    return data

@@ -100,7 +100,8 @@ function Dashboard() {
 
   const { net_worth: nw, spend, accounts } = data;
   const noAccounts = accounts.length === 0;
-  const investPct = nw.total > 0 ? Math.max(0, Math.min(100, (nw.investments / nw.total) * 100)) : 0;
+  const assets = nw.cash + nw.investments;
+  const investPct = assets > 0 ? Math.max(0, Math.min(100, (nw.investments / assets) * 100)) : 0;
   const stale = data.stale_days > 7;
 
   return (
@@ -130,8 +131,16 @@ function Dashboard() {
           <div className="card">
             <div className="nw-top">
               <div>
-                <div className="card-title" style={{ marginBottom: 6 }}>Net worth</div>
+                <div className="card-title" style={{ marginBottom: 6, gap: 12 }}>
+                  <span>Net worth</span>
+                  <Link to="/net-worth">Details</Link>
+                </div>
                 <div className="big num">{inr(nw.total)}</div>
+                {nw.liabilities > 0 && (
+                  <p className="small muted" style={{ marginTop: 8 }}>
+                    after <Link to="/loans" style={{ color: "var(--accent)", fontWeight: 600 }}>{inr(nw.liabilities)} of loans</Link>
+                  </p>
+                )}
                 {nw.invested > 0 && (
                   <p className="small muted" style={{ marginTop: 8 }}>
                     Investments{" "}

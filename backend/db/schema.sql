@@ -19,10 +19,12 @@ create table category_keywords (
 create table accounts (
 	account_id int auto_increment primary key,
     account_name varchar(30),
-    account_type ENUM('bank', 'broker', 'mf_folio', 'cash', 'aa_sandbox'),
+    account_type ENUM('bank', 'broker', 'mf_folio', 'cash', 'aa_sandbox', 'fd'),
     source ENUM ('csv_import', 'cas_import', 'aa_fetch', 'manual'),
     current_balance decimal(12,2),
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    interest_rate decimal(5,2) null,
+    maturity_date date null
 );
 
 create table transactions (
@@ -76,7 +78,8 @@ create table net_worth_history (
     snapshot_date DATE primary key,
     cash decimal(14,2),
     investments decimal(14,2),
-    net_worth decimal(14,2)
+    net_worth decimal(14,2),
+    invested decimal(14,2) null
 );
 
 create table import_log (
@@ -89,18 +92,15 @@ create table import_log (
     imported_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+create table loans (
+    loan_id int auto_increment primary key,
+    loan_name varchar(40) not null,
+    lender varchar(40) null,
+    principal decimal(14,2) not null,
+    annual_rate decimal(5,2) not null,
+    tenure_months int not null,
+    emi decimal(12,2) not null,
+    start_date date not null,
+    emi_merchant varchar(100) null,
+    created_at timestamp default current_timestamp
+);

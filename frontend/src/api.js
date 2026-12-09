@@ -71,3 +71,19 @@ export function pctLabel(pct) {
   const value = Math.abs(pct);
   return value >= 500 ? "500%+" : `${value}%`;
 }
+
+// 62 -> "5 yr 2 mo", 14 -> "1 yr 2 mo", 3 -> "3 mo"
+export function monthsLabel(months) {
+  const m = Math.max(0, Math.round(months));
+  const y = Math.floor(m / 12);
+  const rest = m % 12;
+  if (y === 0) return `${rest} mo`;
+  return rest === 0 ? `${y} yr` : `${y} yr ${rest} mo`;
+}
+
+// "2030-03-05" -> "Mar 2030"
+export function monthYear(iso) {
+  if (!iso) return "";
+  const [y, m] = String(iso).slice(0, 10).split("-");
+  return `${MONTHS[Number(m) - 1]} ${y}`;
+}
