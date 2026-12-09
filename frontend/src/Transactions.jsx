@@ -29,6 +29,8 @@ function Transactions() {
   const [newTransaction, setNewTransaction] = useState(emptyNewTransaction);
   const [addStatus, setAddStatus] = useState("");
 
+  const [editingTransaction, setEditingTransaction] = useState(null);
+
   const fetchTransactions = (activeFilters) => {
     const params = new URLSearchParams();
 
@@ -108,6 +110,56 @@ function Transactions() {
         if (data.status === "success") {
           setNewTransaction(emptyNewTransaction);
           fetchTransactions(filters);
+        }
+      });
+  };
+
+  const handleEditClick = (row) => {
+    setEditingTransaction({
+      transaction_id: row.transaction_id,
+      account_id: row.account_id,
+      transaction_date: row.transaction_date,
+      category_id: row.category_id ?? "",
+      amount: row.amount,
+      description: row.description,
+      merchant: row.merchant ?? "",
+      txn_type: row.txn_type,
+      is_recurring: !!row.is_recurring,
+    });
+  };
+
+  const handleEditChange = (e) => {
+    const { name, value, type, checked } = e.target;
+    setEditingTransaction({
+      ...editingTransaction,
+      [name]: type === "checkbox" ? checked : value,
+    });
+  };
+
+  const handleCancelEdit = () => {
+    setEditingTransaction(null);
+  };
+
+  const handleSaveEdit = () => {
+    const { transaction_id, ...body } = editingTransaction;
+    fetch(`${API_BASE}/transactions/${transaction_id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...body,
+        account_id: Number(body.account_id),
+        category_id: Number(body.category_id),
+        amount: Number(body.amount),
+        merchant: body.merchant === "" ? null : body.merchant,
+      }),
+    })
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.status === "success") {
+          setEditingTransaction(null);
+          fetchTransactions(filters);
+        } else {
+          alert(data.message);
         }
       });
   };
@@ -277,21 +329,98 @@ function Transactions() {
             <th>Account Name</th>
             <th>Transaction Date</th>
             <th>Category Name</th>
+            <th>Merchant</th>
             <th>Amount</th>
             <th>Cr / Dr</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
-          {transactions.map((row) => (
-            <tr key={row.transaction_id}>
-              <td>{row.transaction_id}</td>
-              <td>{row.account_name}</td>
-              <td>{row.transaction_date}</td>
-              <td>{row.category_name}</td>
-              <td>{row.amount}</td>
-              <td>{row.txn_type}</td>
-            </tr>
-          ))}
+          {transactions.map((row) =>
+            editingTransaction && editingTransaction.transaction_id === row.transaction_id ? (
+              <tr key={row.transaction_id}>
+                <td>{row.transaction_id}</td>
+                <td>
+                  <select
+                    name="account_id"
+                    value={editingTransaction.account_id}
+                    onChange={handleEditChange}
+                  >
+                    {accounts.map((acc) => (
+                      <option key={acc.account_id} value={acc.account_id}>
+                        {acc.account_name}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  <input
+                    type="date"
+                    name="transaction_date"
+                    value={editingTransaction.transaction_date}
+                    onChange={handleEditChange}
+                  />
+                </td>
+                <td>
+                  <select
+                    name="category_id"
+                    value={editingTransaction.category_id}
+                    onChange={handleEditChange}
+                  >
+                    <option value="">Select</option>
+                    {categories.map((cat) => (
+                      <option key={cat.category_id} value={cat.category_id}>
+                        {cat.category_name}
+                      </option>
+                    ))}
+                  </select>
+                </td>
+                <td>
+                  <input
+                    type="text"
+                    name="merchant"
+                    value={editingTransaction.merchant}
+                    onChange={handleEditChange}
+                  />
+                </td>
+                <td>
+                  <input
+                    type="number"
+                    name="amount"
+                    value={editingTransaction.amount}
+                    onChange={handleEditChange}
+                  />
+                </td>
+                <td>
+                  <select
+                    name="txn_type"
+                    value={editingTransaction.txn_type}
+                    onChange={handleEditChange}
+                  >
+                    <option value="debit">Debit</option>
+                    <option value="credit">Credit</option>
+                  </select>
+                </td>
+                <td>
+                  <button onClick={handleSaveEdit}>Save</button>{" "}
+                  <button onClick={handleCancelEdit}>Cancel</button>
+                </td>
+              </tr>
+            ) : (
+              <tr key={row.transaction_id}>
+                <td>{row.transaction_id}</td>
+                <td>{row.account_name}</td>
+                <td>{row.transaction_date}</td>
+                <td>{row.category_name}</td>
+                <td>{row.merchant}</td>
+                <td>{row.amount}</td>
+                <td>{row.txn_type}</td>
+                <td>
+                  <button onClick={() => handleEditClick(row)}>Edit</button>
+                </td>
+              </tr>
+            )
+          )}
         </tbody>
       </table>
     </div>

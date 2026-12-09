@@ -8,6 +8,13 @@ CREATE TABLE categories (
     category_flag BOOLEAN
 );
 
+create table category_keywords (
+    keyword_id int auto_increment primary key,
+    category_id int,
+    FOREIGN KEY (category_id) REFERENCES categories(category_id),
+    merchant varchar(30)
+);
+
 
 create table accounts (
 	account_id int auto_increment primary key,

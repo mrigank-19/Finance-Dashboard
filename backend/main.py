@@ -20,6 +20,17 @@ class TransactionCreate(BaseModel):
     txn_type: str
     is_recurring: bool = False
 
+
+class TransactionUpdate(BaseModel):
+    account_id: int
+    transaction_date: str
+    category_id: int
+    amount: float
+    description: str
+    merchant: str | None = None
+    txn_type: str
+    is_recurring: bool = False
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:5173"],
@@ -179,6 +190,63 @@ def create_transaction(txn: TransactionCreate):
         conn.commit()
 
     return {"status": "success", "message": "Transaction added."}
+
+
+@app.put("/transactions/{transaction_id}")
+def update_transaction(transaction_id: int, txn: TransactionUpdate):
+    exists_query = text("SELECT COUNT(*) FROM transactions WHERE transaction_id = :transaction_id")
+
+    update_query = text("""
+        UPDATE transactions
+        SET account_id = :account_id,
+            transaction_date = :transaction_date,
+            category_id = :category_id,
+            amount = :amount,
+            description = :description,
+            merchant = :merchant,
+            txn_type = :txn_type,
+            is_recurring = :is_recurring
+        WHERE transaction_id = :transaction_id
+    """)
+
+    check_keyword_query = text("SELECT COUNT(*) FROM category_keywords WHERE merchant = :merchant")
+
+    insert_keyword_query = text("""
+        INSERT INTO category_keywords (category_id, merchant)
+        VALUES (:category_id, :merchant)
+    """)
+
+    with engine.connect() as conn:
+        result = conn.execute(exists_query, {"transaction_id": transaction_id})
+        if result.scalar() == 0:
+            return {"status": "not_found", "message": "Transaction not found."}
+
+        conn.execute(
+            update_query,
+            {
+                "transaction_id": transaction_id,
+                "account_id": txn.account_id,
+                "transaction_date": txn.transaction_date,
+                "category_id": txn.category_id,
+                "amount": txn.amount,
+                "description": txn.description,
+                "merchant": txn.merchant,
+                "txn_type": txn.txn_type,
+                "is_recurring": txn.is_recurring,
+            },
+        )
+
+        if txn.merchant:
+            keyword_count = conn.execute(check_keyword_query, {"merchant": txn.merchant}).scalar()
+            if keyword_count == 0:
+                conn.execute(
+                    insert_keyword_query,
+                    {"category_id": txn.category_id, "merchant": txn.merchant},
+                )
+
+        conn.commit()
+
+    return {"status": "success", "message": "Transaction updated."}
 
 
 @app.get("/transactions")
