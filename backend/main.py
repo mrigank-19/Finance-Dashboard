@@ -1,4 +1,4 @@
-from fastapi import FastAPI, UploadFile, File, Form, HTTPException
+from fastapi import FastAPI, UploadFile, File, Form, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from import_transactions import import_transactions
@@ -14,6 +14,7 @@ from dashboard import get_dashboard, snapshot_net_worth
 from budgets import get_budget_overview, set_budget, remove_budget
 from health import get_health
 from subscriptions import get_subscriptions, hide_subscription, unhide_subscription
+from reports import get_report, get_trends, parse_range, default_range, export_transactions, export_summary
 from goals import get_goals, create_goal, update_goal, add_to_goal, delete_goal
 from idle import get_idle, DEFAULT_MIN_IDLE, DEFAULT_DAYS, DEFAULT_BUFFER_MONTHS
 from cards import get_cards, payoff, create_card, update_card, delete_card
@@ -803,3 +804,41 @@ def remove_card(card_id: int):
     with engine.connect() as conn:
         error = delete_card(conn, card_id)
     return {"status": "error", "message": error} if error else {"status": "success", "message": "Card removed."}
+
+
+# ------------------------------------------------------------------ reports
+
+def _range_or_400(start, end):
+    if not start or not end:
+        raise HTTPException(status_code=400, detail="Give both a start and an end date.")
+    error, s, e = parse_range(start, end)
+    if error:
+        raise HTTPException(status_code=400, detail=error)
+    return s, e
+
+
+@app.get("/reports")
+def report(start: str | None = None, end: str | None = None):
+    with engine.connect() as conn:
+        if not start and not end:
+            start, end = default_range(conn)
+        s, e = _range_or_400(start, end)
+        return get_report(conn, s, e)
+
+
+@app.get("/reports/trends")
+def report_trends(months: int = 6):
+    with engine.connect() as conn:
+        return get_trends(conn, months)
+
+
+@app.get("/reports/export")
+def report_export(start: str, end: str, kind: str = "transactions"):
+    s, e = _range_or_400(start, end)
+    if kind not in ("transactions", "summary"):
+        raise HTTPException(status_code=400, detail="kind must be 'transactions' or 'summary'.")
+    with engine.connect() as conn:
+        body = export_transactions(conn, s, e)[0] if kind == "transactions" else export_summary(conn, s, e)
+    name = f"finance-{kind}-{s.isoformat()}-to-{e.isoformat()}.csv"
+    return Response(content="\ufeff" + body, media_type="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})

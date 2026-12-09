@@ -9,6 +9,7 @@ import Loans from "./Loans";
 import LoanDetail from "./LoanDetail";
 import Health from "./Health.jsx";
 import Goals from "./Goals.jsx";
+import Reports from "./Reports.jsx";
 import Recurring from "./Recurring";
 import DataImport from "./DataImport";
 
@@ -19,6 +20,7 @@ const icon = {
   bank: "M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18",
   pie: "M12 3a9 9 0 109 9h-9V3zM15 3.5A9 9 0 0120.5 9H15V3.5z",
   repeat: "M17 2l4 4-4 4M3 11V9a3 3 0 013-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 01-3 3H3",
+  chart: "M4 20V11M10 20V4M16 20v-6M22 20H2",
   flag: "M5 21V4m0 0h11l-2.5 4L16 12H5",
   percent: "M19 5L5 19M6.5 9a2.5 2.5 0 100-5 2.5 2.5 0 000 5zM17.5 20a2.5 2.5 0 100-5 2.5 2.5 0 000 5z",
   upload: "M12 16V4m0 0l-4 4m4-4l4 4M4 16v3a1 1 0 001 1h14a1 1 0 001-1v-3",
@@ -79,6 +81,7 @@ function App() {
             <NavItem to="/goals" label="Goals" path={icon.flag} />
             <NavItem to="/loans" label="Loans" path={icon.percent} />
             <NavItem to="/recurring" label="Recurring" path={icon.repeat} />
+            <NavItem to="/reports" label="Reports" path={icon.chart} />
             <NavItem to="/import" label="Import" path={icon.upload} />
           </nav>
         </aside>
@@ -95,6 +98,7 @@ function App() {
             <Route path="/loans/:id" element={<LoanDetail />} />
             <Route path="/health" element={<Health />} />
             <Route path="/recurring" element={<Recurring />} />
+            <Route path="/reports" element={<Reports />} />
             <Route path="/import" element={<DataImport />} />
           </Routes>
         </main>

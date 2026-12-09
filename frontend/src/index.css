@@ -431,3 +431,32 @@ tr.pick.on td { background: var(--accent-soft); }
 .method-order { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--border); }
 .notice.good { background: var(--pos-soft); color: var(--pos); }
 .about-card p { line-height: 1.55; }
+
+/* ---- stage 9: reports ---- */
+.report-controls { display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
+.report-period { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.report-stats .big { font-size: 28px; }
+.cat-list { display: flex; flex-direction: column; gap: 14px; }
+.cat-row { display: flex; flex-direction: column; gap: 6px; }
+.cat-top { display: flex; justify-content: space-between; gap: 12px; }
+.cat-top .title { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-change { display: flex; align-items: center; gap: 8px; }
+.print-only { display: none; }
+a.btn { display: inline-flex; align-items: center; }
+
+/* "Save as PDF" uses the browser's print dialog, so print gets a clean light page */
+@media print {
+  :root, :root[data-theme="dark"] {
+    --bg: #fff; --surface: #fff; --surface-2: #f3f4f6; --border: #d9dce2; --text: #12151c; --muted: #5b6270;
+    --accent: #4f46e5; --accent-soft: #eceafd; --pos: #12803f; --pos-soft: #e3f6ea; --neg: #c62d32; --neg-soft: #fdeaea;
+    --info-soft: #e8f0fe; --shadow: none; --c1: #4f46e5; --c6: #94a3b8; color-scheme: light;
+  }
+  .sidebar, .theme-toggle, .no-print { display: none !important; }
+  .app { display: block; }
+  .content { padding: 0; max-width: none; }
+  .print-only { display: block; }
+  .report-title h2 { font-size: 22px; }
+  .card, .insight, .cat-row { break-inside: avoid; box-shadow: none; }
+  .grid-2 { grid-template-columns: 1fr 1fr; }
+  .notice { border: 1px solid var(--border); }
+}
